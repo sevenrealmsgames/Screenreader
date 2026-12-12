@@ -9,7 +9,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-PORT = 8765
+PORT = 47823  # an uncommon number, so other programs are unlikely to use it
 
 
 class CoachLink:

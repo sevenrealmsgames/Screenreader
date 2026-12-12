@@ -212,3 +212,37 @@ def test_full_disk_is_reported_instead_of_crashing(setup):
     folder.write_text("a file is in the way")
     window.capture_button.click()
     assert "Couldn't save" in window.status.text()
+
+
+def test_closing_while_recording_keeps_going_in_the_tray(setup):
+    start, shared, _ = setup
+    window = start()
+    window.has_tray = True
+    share(window, shared)
+    window.record_button.click()
+    window.close()
+    assert not window.isVisible() and not shared[-1].closed
+    assert window.record_button.isChecked()
+    window.quit()
+    assert shared[-1].closed and not window.record_button.isChecked()
+
+
+def test_closing_when_not_recording_quits(setup):
+    start, shared, _ = setup
+    window = start()
+    window.has_tray = True
+    share(window, shared)
+    window.close()
+    assert shared[-1].closed
+
+
+def test_tray_menu_follows_the_record_button(setup):
+    start, shared, _ = setup
+    window = start()
+    assert not window.record_action.isEnabled()
+    share(window, shared)
+    assert window.record_action.isEnabled()
+    window.record_action.trigger()
+    assert window.record_button.isChecked()
+    window.record_button.click()
+    assert not window.record_action.isChecked()

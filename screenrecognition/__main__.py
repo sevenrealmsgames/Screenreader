@@ -36,6 +36,9 @@ def main():
     window = MainWindow(Settings(DATA / "settings.json"), CaptureStore(DATA / "pictures"),
                         open_source, hands, coach.url, make_watcher)
     window.resize(1100, 800)
+    # Hiding the window in the tray while recording mustn't end the program.
+    app.setQuitOnLastWindowClosed(not window.has_tray)
+    window.closed.connect(app.quit)
     window.show()
     return app.exec()
 

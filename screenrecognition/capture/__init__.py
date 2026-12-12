@@ -8,4 +8,7 @@ def open_source(restore_token, on_ready, on_stopped):
     if sys.platform == "linux":
         from .portal import PortalSource
         return PortalSource(restore_token, on_ready, on_stopped)
-    raise NotImplementedError("Capturing on Windows hasn't been built yet.")
+    if sys.platform == "win32":
+        from .windows import WindowsSource
+        return WindowsSource(restore_token, on_ready, on_stopped)
+    raise NotImplementedError("Screen Recognition works on Ubuntu and Windows only.")

@@ -1,39 +1,58 @@
 # Screen Recognition
 
-Looks at a window or screen, works out what's on it, and passes the result to
-another program. Its first job is poker: it records finished hands and sends
-them to the Poker Coach.
+Watches the Hold'em practice table (your poker coach) while you play, writes
+down each hand once it's finished, and sends it back to the coach for review.
 
-Everything runs on this PC. It needs no internet, no API keys and no Claude.
+It all runs on this PC. It needs no API keys and no Claude, and it works
+without the internet.
 
-## Rules it keeps
+## How to use it
 
-- It records and sends **finished** hands only. It never gives advice during a
-  hand, and never clicks or plays.
-- Anything it can't read is marked as unclear, never guessed.
-- Your pictures, hands and settings stay in the `data` folder here and are
-  never added to git.
+1. Start **Screen Recognition** from the desktop or the app list.
+2. Press **Open the coach**. The table opens in your web browser.
+3. Press **Choose window or screen…** and pick the coach's window. Next time,
+   **Same as last time** skips this.
+4. Press **Record hands** and play.
 
-## Progress
+Each finished hand appears under **Hands to review** in the coach, below the
+advice. Open one to see what the coach thinks of each decision, or press **Play
+this hand again** to try it with the same cards.
 
-1. **Capture**: share a window or screen, draw a box, save pictures. *Ready to test on Ubuntu.*
-2. **Teach and read**: show it where the cards, pot, stacks and names are.
-3. **Put hands together** into a record plus a readable version.
-4. **Send to the Poker Coach**, using a hand format written down in `HANDS-FORMAT.md`.
-5. **Tray icon, hotkeys, and the Windows version.**
+Closing the window while recording leaves it running in the tray.
 
-## Where this came from
+## Good to know
 
-Two projects were merged here on 12 December 2026: the poker screen reader, and
-an earlier general "Screen recognition: read the screen, feed another app" chat,
-which had not built anything. That chat's wider idea is why capture is kept
-separate from the poker-specific parts: other screens can be added later.
+- Use the coach that **Open the coach** opens. It's a copy of your original page
+  with the hand log moved to the top, where it can always be read. Your original
+  page hasn't been changed, but its log can slip out of view.
+- Keep the coach's window wide enough that the log sits beside the table, and
+  don't minimise it.
+- It records **finished** hands only, and never clicks or plays.
+- Anything it can't read is marked unclear, never guessed. Unclear hands are
+  listed but not reviewed.
+- Everything is kept in the `data` folder here: `hands`, `pictures` and
+  `settings.json`. None of it goes into git. [HANDS-FORMAT.md](HANDS-FORMAT.md)
+  describes the hand files.
+
+## Windows
+
+Copy this folder to Windows and double-click **Set up on Windows.bat**. The
+Windows version has been written but not yet tried on a real Windows PC.
+
+## Not done yet
+
+- Hotkeys that work while another window is in front.
 
 ## For developers
 
-    .venv/bin/python -m pytest          # tests
+    .venv/bin/python -m pytest
     .venv/bin/python -m screenrecognition
+    .venv/bin/python -m screenrecognition.shortcut   # adds the Ubuntu shortcuts
 
 Ubuntu capture uses the desktop's ScreenCast portal and PipeWire through the
-system's `python3-gi` and GStreamer packages, because Wayland doesn't let
-programs read the screen directly.
+system's `python3-gi` and GStreamer packages, so `.venv` must be made with
+`--system-site-packages`. `screenrecognition/table` reads the coach's page: if the
+page's layout, colours or log wording change, look there first.
+
+This merges two projects from December 2026: the poker screen reader and an
+earlier, unbuilt "read the screen, feed another app" idea.
