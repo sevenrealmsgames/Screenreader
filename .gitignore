@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+.pytest_cache/
+# Your own pictures, hands and settings stay on this PC and out of git
+data/
