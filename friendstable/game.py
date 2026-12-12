@@ -36,7 +36,8 @@ class Player:
         self.chips = START
         self.helped, self.wait, self.vary, self.ask_all_in = False, 12, True, False
         self.gone = False
-        self.choices = self.raises = 0  # how often they've raised, over all hands
+        self.choices = self.raises = self.folds = 0  # what they've done, over all hands
+        self.fun = True
         self.seen = 0.0  # when their page last asked for the table
         self.new_hand(False)
 
@@ -121,12 +122,13 @@ class Table:
                 if sum(not p.folded for p in self.players) == 1:
                     self._finish()
 
-    def help(self, token, on, wait=12, vary=True, ask_all_in=False):
+    def help(self, token, on, wait=12, vary=True, ask_all_in=False,
+             fun=True):
         player = self._player(token)
         if not isinstance(wait, (int, float)) or isinstance(wait, bool):
             raise Refused("That isn't a number of seconds.")
         player.wait = max(HELP_SECONDS[0], min(HELP_SECONDS[1], wait))
-        player.vary, player.ask_all_in = bool(vary), bool(ask_all_in)
+        player.vary, player.ask_all_in, player.fun = bool(vary), bool(ask_all_in), bool(fun)
         if bool(on) != player.helped:
             player.helped = bool(on)
             self._say(f"The coach is now helping {player.name}." if on
@@ -270,6 +272,7 @@ class Table:
         at the table can see: who bet, how much, and how often they usually do."""
         later = int(self.street > 0)
         player.choices += 1
+        player.folds += move == "fold"
         strength = 1
         if move == "raise":
             pot = sum(p.total for p in self.players)
@@ -410,13 +413,47 @@ class Table:
         others = [p for p in self.players if p is not player and not p.folded]
         advice = self._advise(player.hole, self.board, len(others), player.bet, player.chips,
                               sum(p.total for p in self.players), self.current, self.least,
-                              reads=[tuple(p.read) for p in others], **how)
+                              # One step less than the bets suggest. People bluff, and being
+                              # less easily scared did as well or better over many hands.
+                              reads=[tuple(max(1, r - 1) for r in p.read) for p in others],
+                              **how)
+        if player.fun:
+            self._have_fun(player, others, advice)
         strong = [p.name for p in others if max(p.read) >= 3]
         if strong:
             who = " and ".join(strong)
             advice["why"] += (f" {who} {'has' if len(strong) == 1 else 'have'} bet strongly, "
                               "so probably not with nothing.")
         return advice
+
+    def _have_fun(self, player, others, advice):
+        """Now and then, turn the advice into a bluff or a surprise big bet.
+
+        Bluffs only work on people who might fold, and none of these risk more than a
+        quarter of the player's chips unless the hand is strong."""
+        pot = sum(p.total for p in self.players)
+        owe, most = advice["owe"], player.bet + player.chips
+        low = self.current + self.least
+        if player.chips <= owe or advice["all_in"]:
+            return
+
+        def bet(part, limit, why):
+            to = min(self.current + round((pot + owe) * part / 5) * 5, player.bet + limit)
+            if low <= to < most:
+                advice.update(move="raise", to=int(to), all_in=False)
+                advice["why"] += why
+
+        luck, quarter = self._rng.random(), player.chips // 4
+        if advice["move"] == "raise":
+            if advice["chance"] > .6 and luck < .2:
+                bet(1.5, player.chips // 2, " You're well ahead, so go big.")
+        elif advice["move"] == "check":
+            weak = all(max(p.read) <= 2 for p in others)
+            might_fold = all(p.choices < 10 or p.folds / p.choices > .2 for p in others)
+            if self.street and len(others) <= 2 and weak and might_fold and luck < .22:
+                bet(.6, quarter, " Nobody looks strong, so this is a bluff.")
+            elif luck > .97:
+                bet(1.2, quarter, " This one's a cheeky bluff, just for fun.")
 
     def _computer(self, player):
         """Plays like the practice table's characters."""

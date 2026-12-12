@@ -132,7 +132,7 @@ def test_nobody_is_sent_anyone_elses_cards():
 
 def helped(advice, *, wait=10):
     table, (a, b), clock = make("Ann", "Bob", advise=lambda *args, **kw: advice)
-    table.help(a, True, wait, vary=False, ask_all_in=True)
+    table.help(a, True, wait, vary=False, ask_all_in=True, fun=False)
     deal(table, clock)
     return table, a, b, clock
 
@@ -449,7 +449,7 @@ def test_betting_is_judged_player_by_player():
     table.act(a, "raise", 40)
     table.act(b, "call")
     (ann_start, _), (bob_start, _) = asked_with(table, cat)
-    assert ann_start > bob_start > 1
+    assert ann_start > bob_start >= 1
     table.act(c, "raise", 120)
     table.act(a, "raise", 400)
     assert asked_with(table, bob)[0][0] > ann_start  # raising again says more
@@ -489,8 +489,67 @@ def test_judgement_never_depends_on_hidden_cards():
 
 def test_reason_says_who_is_thought_to_be_strong():
     table, (a, b), clock = make("Ann", "Bob", advise=poker.advise)
-    table.help(b, True, 10)
+    table.help(b, True, 10, fun=False)
     deal(table, clock)
     table.act(a, "raise", 60)
     table.tick()
     assert "Ann" in table.view(b)["coach"]["why"]
+
+
+# --- a bit of fun: bluffs and surprise big bets
+
+CHECK = {**FOLD, "move": "check", "owe": 0, "why": "Weak."}
+GOOD = {**FOLD, "move": "raise", "to": 30, "chance": .8, "why": "Strong."}
+
+
+def fun_moves(advice, *, fun=True, before=None, tries=400):
+    """What the helped player is told, many times over, first to act on the flop."""
+    out = []
+    for seed in range(tries):
+        table, (a, b), clock = make("Ann", "Bob", advise=lambda *args, **kw: dict(advice),
+                                    seed=seed)
+        table.help(b, True, 10, fun=fun)
+        deal(table, clock)
+        table.act(a, "call")
+        table.act(b, "check")
+        run(table, clock, 1.25)
+        if before:
+            before(table)
+        out.append(table._ask(table.players[1]))
+    return out
+
+
+def test_sometimes_bluffs_when_everyone_looks_weak():
+    bluffs = [a for a in fun_moves(CHECK) if a["move"] == "raise"]
+    assert .1 < len(bluffs) / 400 < .4
+    assert all(10 <= a["to"] <= 250 and not a["all_in"] and "bluff" in a["why"] for a in bluffs)
+
+
+def test_does_not_bluff_into_strength_or_at_people_who_never_fold():
+    def strong(table):
+        table.players[0].read = [3, 1]
+
+    def sticky(table):
+        table.players[0].choices, table.players[0].folds = 40, 1
+    for before in (strong, sticky):
+        bluffs = [a for a in fun_moves(CHECK, before=before) if a["move"] == "raise"]
+        assert len(bluffs) / 400 < .06  # only the rare silly one
+
+
+def test_good_hands_sometimes_bet_much_bigger():
+    sizes = {a["to"] for a in fun_moves(GOOD)}
+    assert 30 in sizes and max(sizes) > 30
+
+
+def test_fun_can_be_turned_off():
+    assert {a["move"] for a in fun_moves(CHECK, fun=False)} == {"check"}
+    assert {a["to"] for a in fun_moves(GOOD, fun=False)} == {30}
+
+
+def test_good_pairs_are_not_scared_off_by_a_small_raise():
+    table, (a, b), clock = make("Ann", "Bob", advise=poker.advise)
+    table.help(b, True, 10, fun=False)
+    deal(table, clock, ["Kd 3c", "Js Jh"])
+    table.act(a, "raise", 35)
+    table.tick()
+    assert table.plan["move"] in ("call", "raise")
