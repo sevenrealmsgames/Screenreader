@@ -6,12 +6,20 @@ from .frames import crop
 
 # Looks without the hand log in a row before saying it's out of sight.
 MISSES = 4
+# Looks at an unchanged picture before waiting for it to change.
+STILL = 3
 
 
 def take_picture(source, box):
     """The table as it looks now, cut to the box, or None if there's nothing yet."""
     image = source.latest() if source else None
     return None if image is None else crop(image, box)
+
+
+def _same(a, b):
+    if a is None or b is None or a.size != b.size:
+        return False
+    return a is b or a.tobytes() == b.tobytes()
 
 
 class HandRecorder:
@@ -43,9 +51,16 @@ class HandRecorder:
             self._on_note(f"The text reader couldn't start: {error}")
             return
         seen, misses, trouble = None, 0, None
+        last, repeats = None, 0
         while not self._stopping.wait(self._every):
             try:
                 picture = self._take()
+                # Reading a still table again tells us nothing new, except that
+                # a finished table needs a second look once it has settled.
+                repeats = repeats + 1 if _same(picture, last) else 0
+                last = picture
+                if picture is not None and repeats > STILL:
+                    continue
                 found = picture is not None and watcher.feed(picture)
             except Exception as error:
                 # One odd picture shouldn't end the recording. Say so once.

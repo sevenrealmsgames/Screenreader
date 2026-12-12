@@ -1,3 +1,4 @@
+import itertools
 import time
 
 from PIL import Image
@@ -29,7 +30,7 @@ def test_capture_is_saved_exactly(tmp_path):
     assert Image.open(path).getcolors() == [(64 * 48, (1, 2, 3))]
 
 
-def run(feed, seconds=.25):
+def run(feed, seconds=.25, changing=True):
     hands, notes = [], []
 
     class Watcher:
@@ -42,8 +43,9 @@ def run(feed, seconds=.25):
         def finish(self):
             self.on_hand("finished")
 
-    recorder = HandRecorder(lambda: plain("red"), Watcher, hands.append, notes.append,
-                            every=.01)
+    shades = itertools.cycle(range(200)) if changing else itertools.repeat(9)
+    recorder = HandRecorder(lambda: plain((next(shades), 0, 0)), Watcher, hands.append,
+                            notes.append, every=.01)
     recorder.start()
     time.sleep(seconds)
     recorder.stop(wait=True)
@@ -86,3 +88,26 @@ def test_stop_really_stops():
     before = len(count)
     time.sleep(.1)
     assert len(count) == before
+
+
+def test_a_still_table_is_not_read_over_and_over():
+    looks = []
+    run(lambda _watcher, picture: looks.append(picture) or True, .3, changing=False)
+    assert len(looks) == 4  # enough for a finished table to settle and be read
+
+
+def test_a_table_that_changes_is_read_again():
+    shown, looks = [plain("red")], []
+
+    class Watcher:
+        def __init__(self, on_hand): pass
+        def feed(self, picture): looks.append(picture.getpixel((0, 0))); return True
+        def finish(self): pass
+
+    recorder = HandRecorder(lambda: shown[0], Watcher, print, lambda note: None, every=.01)
+    recorder.start()
+    time.sleep(.1)
+    shown[0] = plain("blue")
+    time.sleep(.1)
+    recorder.stop(wait=True)
+    assert looks[-1] == (0, 0, 255)
