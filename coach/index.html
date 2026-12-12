@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold'em practice table</title>
+<meta name="claude:search" content="A Texas Hold'em practice table where you play with play chips against one to five computer opponents. You can set up a hand by typing or dictating it, choosing the number of players, where you sit, your cards, what each opponent bets and the flop, turn or river. A coach panel shows your chance of winning, the pot odds and whether to fold, check, call, bet or raise, with a plain-English reason, and can read its advice aloud. Looks like a green felt card table with a wooden rail. Also called a poker trainer or poker odds coach.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning: a game with a calm coach sitting beside you
+   IDEA a real card-room table: felt oval, walnut rail, ivory cards, dealer button
+   PICTURE the live table itself with up to six seats, the board and the pot
+   COLOUR deep room green ground, felt green, walnut rail, gold for advice, red for fold
+   TYPE Barlow Condensed for names and numbers + Barlow text
+   LAYOUT laptop: table, controls and set-up left, coach right; phone: table, controls, set-up, coach */
+:root{color-scheme:dark;--bg:#0b1f16;--ink:#eef2ec;--mute:#a9bdb1;--panel:#11301f;--line:#24503a;--rail:#5a3820;--gold:#f2c14e;--red:#ff7a6b;--green:#86dbad;--card:#fbf8f1}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.verdict,.nm,.ch,.pot,button{font-family:'Barlow Condensed',Barlow,sans-serif}
+.band{padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.top{padding-top:22px;padding-bottom:4px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px}
+h1{font-size:clamp(32px,4.4vw,46px);line-height:1.05;letter-spacing:-.01em;margin:0;font-weight:700}
+.top p{margin:0;color:var(--mute)}
+.game{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:20px;padding-top:12px;padding-bottom:40px;max-width:1300px}
+@media(max-width:960px){.game{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.tablewrap{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.3fr) minmax(0,1fr);grid-template-areas:"p2 p3 p4" "p1 c p5" ". p0 .";align-items:center;justify-items:center;gap:8px;padding:4px 0 8px}
+.tablewrap::before{content:"";position:absolute;inset:52px 8% 74px;border-radius:999px;background:radial-gradient(ellipse at 50% 32%,#2b9d68,#0f5535 74%);border:14px solid var(--rail);box-shadow:inset 0 0 0 3px #8b5e36,inset 0 12px 40px #0008,0 18px 40px #000a}
+.p0{grid-area:p0}.p1{grid-area:p1}.p2{grid-area:p2}.p3{grid-area:p3}.p4{grid-area:p4}.p5{grid-area:p5}
+.center{grid-area:c;position:relative;z-index:1;text-align:center;padding:26px 0 22px;width:100%}
+.pot{font-size:22px;font-weight:700}
+.pot small{font-family:Barlow;font-weight:500;font-size:14px;color:#d4eadb}
+.board{display:flex;gap:6px;justify-content:center;margin:10px 0}
+.msg{min-height:24px;font-weight:600;color:var(--gold);padding:0 8px}
+.seat{position:relative;z-index:1;background:#081710e6;border:1px solid #2c5a43;border-radius:12px;padding:8px 10px;text-align:center;width:100%;max-width:150px;transition:opacity .2s}
+.p0{max-width:210px}
+.seat.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 0 22px #f2c14e66}
+.seat.win{border-color:var(--green);box-shadow:0 0 0 2px var(--green)}
+.seat.out{opacity:.5}
+.nm{font-size:19px;font-weight:700;line-height:1.1}
+.nm small{display:block;font-family:Barlow;font-weight:500;font-size:13px;color:var(--mute)}
+.hc{display:flex;gap:4px;justify-content:center;margin:6px 0 4px;min-height:44px}
+.ch{font-size:18px;font-weight:600;color:#e7f0e9}
+.tag{font-size:14px;min-height:21px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dbtn{position:absolute;top:-10px;right:-10px;width:26px;height:26px;border-radius:50%;background:#fff;color:#111;font:700 14px/26px 'Barlow Condensed',sans-serif;box-shadow:0 2px 6px #0008}
+.card{--cw:clamp(38px,6vw,56px);width:var(--cw);height:calc(var(--cw)*1.4);border-radius:calc(var(--cw)*.12);background:var(--card);color:#16181a;display:inline-grid;grid-template-rows:auto 1fr;padding:3px 5px;font-family:'Barlow Condensed',sans-serif;box-shadow:0 2px 0 #0003,0 5px 12px #0006;line-height:1;text-align:left;flex:none}
+.card b{font-size:calc(var(--cw)*.44);font-weight:700}
+.card i{font-style:normal;font-size:calc(var(--cw)*.52);align-self:end;justify-self:end}
+.card.red{color:#c8102e}
+.card.back{background:repeating-linear-gradient(45deg,#b3262c 0 4px,#8e1b20 4px 8px);border:3px solid var(--card)}
+.card.slot{background:none;border:2px dashed #ffffff2e;box-shadow:none}
+.card.fix{box-shadow:0 0 0 2px var(--gold),0 5px 12px #0006}
+.seat .card{--cw:31px}
+.p0 .card{--cw:clamp(44px,7vw,58px)}
+.card.new{animation:deal .35s ease-out}
+@keyframes deal{from{transform:translateY(-14px) rotate(-6deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.card.new{animation:none}}
+.controls{margin-top:14px;display:grid;gap:12px}
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+button{font-size:20px;font-weight:700;min-height:48px;border-radius:10px;border:2px solid transparent;cursor:pointer;padding:6px 12px;color:#10170f}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#bFold{background:transparent;border-color:var(--red);color:var(--red)}
+#bCall{background:var(--green)}
+#bRaise,#bNext,#bDeal{background:var(--gold)}
+#bNext{width:100%}
+button:hover{filter:brightness(1.08)}
+button:active{transform:translateY(1px)}
+.sizer{display:grid;gap:8px}
+input[type=range]{width:100%;accent-color:var(--gold);height:32px}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.presets button,.ghost{font-size:16px;min-height:44px;background:#0b2217;color:var(--ink);border:1px solid var(--line);flex:1 1 70px}
+.presets button.co{border-color:var(--gold);color:var(--gold)}
+.wait{margin:0;color:var(--mute);min-height:48px;display:flex;align-items:center}
+.keys{margin:0;color:var(--mute);font-size:13px}
+[hidden]{display:none!important}
+.setup{margin-top:14px;display:grid;gap:12px}
+.setup textarea{width:100%;min-height:76px;resize:vertical;font:16px/1.4 Barlow,sans-serif;color:var(--ink);background:#0a1d14;border:1px solid #3b6b52;border-radius:10px;padding:10px 12px}
+.setup .row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.setup label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.setup input[type=checkbox]{width:20px;height:20px;accent-color:var(--gold)}
+.setup select{font:600 17px Barlow,sans-serif;min-height:44px;padding:4px 10px;border-radius:10px;background:#0a1d14;color:var(--ink);border:1px solid #3b6b52}
+.setup .btns{display:flex;flex-wrap:wrap;gap:10px}
+.setup .btns button{flex:1 1 160px}
+.smsg{margin:0;padding:10px 12px;border-radius:10px;background:#0a1d14;border-left:4px solid var(--gold)}
+.smsg.err{border-left-color:var(--red);color:#ffd2cc}
+.hint{margin:0;color:var(--mute);font-size:15px}
+kbd{font:600 14px Barlow,sans-serif;border:1px solid #3b6b52;border-bottom-width:2px;border-radius:5px;padding:0 5px;background:#0a1d14}
+.right{display:grid;gap:14px;align-content:start}
+.coachhead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 12px}
+h2{margin:0;font-size:24px;line-height:1.1}
+.coachhead label{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--mute);cursor:pointer;min-height:44px}
+.coachhead input{width:20px;height:20px;accent-color:var(--gold)}
+.verdict{font-size:clamp(40px,5vw,56px);font-weight:700;line-height:1;margin:8px 0 12px}
+.verdict small{font-size:.45em;color:var(--mute);font-weight:600}
+.v-Fold{color:var(--red)}.v-Call,.v-Check{color:var(--green)}.v-Raise,.v-Bet{color:var(--gold)}
+.bar{position:relative;height:16px;border-radius:8px;background:#0a1d14;border:1px solid var(--line)}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:8px;background:var(--gold)}
+.mark{position:absolute;top:-6px;bottom:-6px;width:3px;margin-left:-1px;background:#fff;border-radius:2px}
+.legend{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;font-size:15px;margin-top:8px;color:var(--mute)}
+.legend b{color:var(--ink);font-size:17px}
+.why{margin:14px 0 0;padding-left:18px;display:grid;gap:6px}
+.fb{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:#0a1d14;border-left:4px solid var(--green)}
+.fb.miss{border-left-color:var(--red)}
+.fb:empty,.score:empty,.smsg:empty{display:none}
+.score{margin:10px 0 0;color:var(--mute);font-size:15px}
+.vrow{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:12px}
+.vrow label{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:15px;flex:1 1 200px}
+.vrow select{flex:1;font:16px Barlow,sans-serif;min-height:44px;padding:4px 8px;border-radius:10px;background:#0a1d14;color:var(--ink);border:1px solid #3b6b52}
+.vrow input[type=range]{flex:1}
+.vrow button{flex:1 1 140px}
+.log ul{list-style:none;margin:10px 0 0;padding:0;max-height:220px;overflow-y:auto;font-size:15px;display:grid;gap:4px}
+.log li{color:var(--mute)}.log li.hd{color:var(--ink);font-weight:600;margin-top:6px}
+details summary{cursor:pointer;font-family:'Barlow Condensed',sans-serif;font-size:20px;font-weight:700;min-height:32px}
+details ol,details p{margin:10px 0 0;color:#d6e2da}
+details li{margin-bottom:3px}
+@media(max-width:640px){
+.tablewrap{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"p2 p3 p4" "c c c" "p1 p0 p5";gap:6px}
+.tablewrap::before{inset:84px 0 82px}
+.seat{padding:6px}
+.seat .card{--cw:26px}
+.p0 .card{--cw:40px}
+.nm{font-size:17px}
+.center{padding:20px 0 16px}
+.board{gap:4px}
+}
+</style>
+</head>
+<body>
+<header class="band top">
+<h1>Hold'em practice table</h1>
+<p>Play chips only. You against up to five computer players, with a coach on every decision.</p>
+</header>
+<main class="band game">
+<section>
+<div class="tablewrap" id="tw">
+<div class="seat p2" id="pos2"></div>
+<div class="seat p3" id="pos3"></div>
+<div class="seat p4" id="pos4"></div>
+<div class="seat p1" id="pos1"></div>
+<div class="center"><div class="pot" id="pot"></div><div class="board" id="board"></div><div class="msg" id="msg" aria-live="polite"></div></div>
+<div class="seat p5" id="pos5"></div>
+<div class="seat p0" id="pos0"></div>
+</div>
+<div class="panel controls">
+<div class="acts" id="acts"><button id="bFold">Fold</button><button id="bCall">Check</button><button id="bRaise">Raise</button></div>
+<div class="sizer" id="sizer"><input type="range" id="rAmt" min="0" max="100" step="1" aria-label="Raise amount"><div class="presets" id="pre"></div></div>
+<p class="wait" id="wait"></p>
+<button id="bNext" hidden>Deal next hand</button>
+<p class="keys">Keys: F fold, C check or call, R bet or raise, N next hand.</p>
+</div>
+<section class="panel setup" aria-labelledby="suh">
+<h2 id="suh">Set up a hand</h2>
+<p class="hint">Type or say the hand. To speak it, click in the box, press <kbd>Windows</kbd> + <kbd>H</kbd> and talk. Anything you leave out is dealt at random. You can also say where you sit and what the others did, like "I'm on the big blind, Rosa raises to 40, Dev calls, Mika folds". Players act in the order they come to act, and anyone you don't mention plays on their own.</p>
+<textarea id="say" placeholder="4 players, I'm on the big blind, my hand ace of hearts king of diamonds, Rosa raises to 40, Dev calls, Mika folds, flop ace of diamonds king of spades two of spades"></textarea>
+<div class="row">
+<label for="nPl">Players <select id="nPl"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select></label>
+<label><input type="checkbox" id="rep" checked> Deal this set-up every hand</label>
+<label><input type="checkbox" id="skip" checked> Skip pre-flop betting when the flop is set</label>
+</div>
+<div class="btns"><button id="bDeal">Deal this hand</button><button class="ghost" id="bClear">Back to random cards</button></div>
+<p class="smsg" id="smsg" aria-live="polite"></p>
+</section>
+</section>
+<aside class="right">
+<section class="panel coach">
+<div class="coachhead"><h2>Coach</h2><label><input type="checkbox" id="hide"> Hide advice until I act</label><label><input type="checkbox" id="tts"> Read advice aloud</label></div>
+<div class="verdict" id="verdict"></div>
+<div id="meter"></div>
+<ul class="why" id="why"></ul>
+<p class="fb" id="fb"></p>
+<p class="score" id="score"></p>
+<div class="vrow" id="vrow" hidden>
+<label for="voice">Voice <select id="voice"></select></label>
+<label for="rate">Speed <input type="range" id="rate" min="0.7" max="1.5" step="0.05" value="1"></label>
+<button class="ghost" id="bSay">Read it again</button>
+</div>
+</section>
+<section class="panel log"><h2>Hand log</h2><ul id="log"></ul></section>
+<details class="panel"><summary>How hands rank</summary>
+<ol>
+<li><b>Straight flush</b>: five in a row, same suit (9♥ 10♥ J♥ Q♥ K♥)</li>
+<li><b>Four of a kind</b>: four cards of one rank (7 7 7 7)</li>
+<li><b>Full house</b>: three of one rank and a pair (Q Q Q 4 4)</li>
+<li><b>Flush</b>: any five of one suit</li>
+<li><b>Straight</b>: five in a row, any suits (5 6 7 8 9)</li>
+<li><b>Three of a kind</b>: three of one rank</li>
+<li><b>Two pair</b>: two different pairs</li>
+<li><b>Pair</b>: two of one rank</li>
+<li><b>High card</b>: none of the above; the highest card counts</li>
+</ol>
+<p>You make your best five-card hand from your two cards plus the five on the board. The board comes out in three steps: the flop (three cards), the turn (the fourth) and the river (the fifth).</p>
+</details>
+<details class="panel"><summary>How the coach works</summary>
+<p>On your turn it deals out the rest of the hand 2,500 times at random and counts how often you win: that is your chance to win. It compares that with the pot odds, what a call costs against what you could win. Call when your chance is higher than the price; fold when it is lower; bet or raise when you are well ahead of an average hand.</p>
+<p>It treats opponents' cards as random, so it adds a small margin when someone has bet. Real players who bet big usually hold better than random cards, so be more careful than the numbers alone suggest.</p>
+<p>Opponents: Rosa plays few hands, Dev bets and raises a lot, Mika calls too often, Sam plays solid poker and Lou is wild. Blinds are $5 and $10; everyone starts with $1,000 and gets topped up when they run out.</p>
+</details>
+</aside>
+</main>
+<script>
+{
+const RN=['2','3','4','5','6','7','8','9','10','J','Q','K','A'],SU=['♠','♥','♦','♣'],SN=['spades','hearts','diamonds','clubs'];
+const NM=['two','three','four','five','six','seven','eight','nine','ten','jack','queen','king','ace'];
+const PL=['twos','threes','fours','fives','sixes','sevens','eights','nines','tens','jacks','queens','kings','aces'];
+const STREET=['Pre-flop','Flop','Turn','River','Showdown'];
+const SB=5,BB=10,START=1000,P5=371293;
+const ROSTER=[{name:'Rosa',label:'careful',style:{loose:.1,aggr:.3}},{name:'Dev',label:'aggressive',style:{loose:.55,aggr:.95}},
+  {name:'Mika',label:'calls a lot',style:{loose:.95,aggr:.15}},{name:'Sam',label:'solid',style:{loose:.3,aggr:.6}},{name:'Lou',label:'wild',style:{loose:.75,aggr:.7}}];
+const POS={2:[0,3],3:[0,2,4],4:[0,1,3,5],5:[0,1,2,4,5],6:[0,1,2,3,4,5]};
+const $=id=>document.getElementById(id);
+const pct=x=>Math.round(x*100)+'%';
+const r5=x=>Math.round(x/5)*5;
+const ct=c=>RN[c%13]+SU[(c/13)|0];
+
+function sh(m){for(let h=12;h>=4;h--)if(((m>>(h-4))&31)===31)return h;return (m&15)===15&&(m&4096)?3:-1}
+function ev(cs){
+  const cnt=new Array(13).fill(0),sc=[0,0,0,0],sm=[0,0,0,0];let all=0;
+  for(const c of cs){const r=c%13,s=(c/13)|0;cnt[r]++;sc[s]++;sm[s]|=1<<r;all|=1<<r}
+  const enc=(cat,k)=>{let v=cat;for(let i=0;i<5;i++)v=v*13+(k[i]>0?k[i]:0);return v};
+  let fs=-1;for(let s=0;s<4;s++)if(sc[s]>=5)fs=s;
+  if(fs>=0){const h=sh(sm[fs]);if(h>=0)return enc(8,[h])}
+  const q=[],t=[],p=[],g=[];
+  for(let r=12;r>=0;r--){const n=cnt[r];if(n===4)q.push(r);else if(n===3)t.push(r);else if(n===2)p.push(r);else if(n===1)g.push(r)}
+  if(q.length){let k=-1;for(let r=12;r>=0;r--)if(cnt[r]&&r!==q[0]){k=r;break}return enc(7,[q[0],k])}
+  if(t.length&&(t.length>1||p.length))return enc(6,[t[0],Math.max(t[1]??-1,p[0]??-1)]);
+  if(fs>=0){const k=[];for(let r=12;r>=0&&k.length<5;r--)if((sm[fs]>>r)&1)k.push(r);return enc(5,k)}
+  const h=sh(all);if(h>=0)return enc(4,[h]);
+  if(t.length)return enc(3,[t[0],g[0],g[1]]);
+  if(p.length>=2)return enc(2,[p[0],p[1],Math.max(p[2]??-1,g[0]??-1)]);
+  if(p.length)return enc(1,[p[0],g[0],g[1],g[2]]);
+  return enc(0,g);
+}
+const cat=v=>Math.floor(v/P5);
+function describe(v){
+  const k=[];for(let i=0;i<5;i++){k.unshift(v%13);v=Math.floor(v/13)}
+  return [()=>NM[k[0]]+' high',()=>'a pair of '+PL[k[0]],()=>'two pair, '+PL[k[0]]+' and '+PL[k[1]],()=>'three '+PL[k[0]],
+    ()=>'a straight, '+NM[k[0]]+' high',()=>'a flush, '+NM[k[0]]+' high',()=>'a full house, '+PL[k[0]]+' full of '+PL[k[1]],
+    ()=>'four '+PL[k[0]],()=>k[0]===12?'a royal flush':'a straight flush, '+NM[k[0]]+' high'][v]();
+}
+function holeName(h){
+  const [a,b]=h.map(c=>c%13).sort((x,y)=>y-x);
+  if(a===b)return 'pocket '+PL[a];
+  return `${NM[a]}-${NM[b]}, ${((h[0]/13)|0)===((h[1]/13)|0)?'same suit':'different suits'}`;
+}
+function equity(hole,board,nOpp,iters){
+  const used=new Set([...hole,...board]),deck=[];for(let c=0;c<52;c++)if(!used.has(c))deck.push(c);
+  const need=5-board.length,m=need+2*nOpp,len=deck.length;let win=0;
+  for(let it=0;it<iters;it++){
+    for(let i=0;i<m;i++){const j=i+Math.floor(Math.random()*(len-i)),t=deck[i];deck[i]=deck[j];deck[j]=t}
+    const b=board.concat(deck.slice(0,need)),hs=ev(hole.concat(b));let ties=1,lost=false;
+    for(let o=0;o<nOpp;o++){const os=ev([deck[need+2*o],deck[need+2*o+1]].concat(b));if(os>hs){lost=true;break}if(os===hs)ties++}
+    if(!lost)win+=1/ties;
+  }
+  return win/iters;
+}
+function outs(hole,board){
+  const used=new Set([...hole,...board]),cc=cat(ev(hole.concat(board)));let n=0;
+  for(let c=0;c<52;c++){if(used.has(c))continue;const nc=cat(ev(hole.concat(board,[c])));if(nc>cc&&nc>cat(ev(board.concat([c]))))n++}
+  return n;
+}
+
+const S={players:[],bank:{},dealer:0,board:[],run:[],deck:[],street:0,curBet:0,minR:BB,need:new Set(),turn:-1,hand:0,over:true,waitHuman:false,
+  stats:{agree:0,total:0},hide:false,advice:null,feedback:null,msg:'',log:[],shown:0,gen:0,setup:null};
+const N=()=>S.players.length,IX=()=>S.players.map((_,i)=>i);
+const potTotal=()=>S.players.reduce((a,p)=>a+p.total,0);
+const canAct=i=>{const p=S.players[i];return !p.folded&&!p.allIn};
+const later=(fn,ms)=>{const g=S.gen;setTimeout(()=>{if(g===S.gen)fn()},ms)};
+function log(s,hd){S.log.unshift({s,hd});if(S.log.length>80)S.log.pop()}
+function put(i,a){const p=S.players[i];a=Math.max(0,Math.min(a,p.chips));p.chips-=a;p.bet+=a;p.total+=a;if(p.chips===0)p.allIn=true}
+
+function seatPlayers(n){
+  for(const p of S.players)S.bank[p.name]=p.chips+(S.over?0:p.total);
+  const list=[{name:'You',human:true,label:''},...ROSTER.slice(0,n-1)];
+  S.players=list.map((p,i)=>({...p,pos:POS[n][i],chips:S.bank[p.name]||START,hole:[],folded:false,allIn:false,bet:0,total:0,last:'',shown:false,win:false}));
+  S.dealer=n-1;S.over=true;$('nPl').value=n;
+}
+function newHand(){
+  S.gen++;S.hand++;S.over=false;S.waitHuman=false;S.advice=null;S.feedback=null;S.msg='';S.shown=0;
+  log(`Hand ${S.hand}`,true);
+  for(const p of S.players){
+    if(p.chips<=0){p.chips=START;log(`${p.name} ${p.human?'are':'is'} topped up to $${START}.`)}
+    Object.assign(p,{hole:[],folded:false,allIn:false,bet:0,total:0,last:'',shown:false,win:false});
+  }
+  const n=N(),su=S.setup;
+  S.dealer=su&&su.pos?(su.pos==='button'?0:su.pos==='small blind'?(n===2?0:n-1):(n===2?1:n-2)):(S.dealer+1)%n;
+  const fixed=su?[...(su.hole||[]),...su.board.filter(c=>c!=null)]:[];
+  S.script=null;
+  if(su&&su.acts&&su.acts.length){S.script={};su.acts.forEach(a=>(S.script[a.name]=S.script[a.name]||[]).push({...a}))}
+  S.deck=[...Array(52).keys()].filter(c=>!fixed.includes(c));
+  for(let i=S.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[S.deck[i],S.deck[j]]=[S.deck[j],S.deck[i]]}
+  S.run=[0,1,2,3,4].map(k=>su&&su.board[k]!=null?su.board[k]:S.deck.pop());
+  S.players[0].hole=su&&su.hole?su.hole.slice(0,2):[];
+  while(S.players[0].hole.length<2)S.players[0].hole.push(S.deck.pop());
+  for(const p of S.players.slice(1))p.hole=[S.deck.pop(),S.deck.pop()];
+  S.board=[];S.street=0;S.minR=BB;
+  if(su&&su.hole||su&&su.board.some(c=>c!=null))log('Using your set-up.');
+  if(su&&su.skip&&su.board.slice(0,3).every(c=>c!=null)){
+    IX().forEach(i=>put(i,BB));S.curBet=BB;S.need=new Set();S.turn=-1;
+    log(`Everyone puts in $${BB} and goes straight to the flop.`);
+    render();later(nextStreet,500);
+  }else{
+    const sb=n===2?S.dealer:(S.dealer+1)%n,bb=(sb+1)%n;
+    S.curBet=BB;put(sb,SB);S.players[sb].last='Small blind';put(bb,BB);S.players[bb].last='Big blind';
+    S.need=new Set(IX().filter(canAct));S.turn=bb;
+    advance();
+  }
+  if(su&&!su.repeat){S.setup=null;showSetup()}
+}
+function advance(){
+  if(S.over)return;
+  if(S.players.filter(p=>!p.folded).length===1)return finish();
+  for(const i of [...S.need])if(!canAct(i))S.need.delete(i);
+  if(!S.need.size){render();return later(nextStreet,450)}
+  const n=N();let i=S.turn;do{i=(i+1)%n}while(!S.need.has(i));S.turn=i;
+  if(S.players[i].human){S.waitHuman=true;S.advice=coach();S.feedback=null;render();if(!S.hide)speak(adviceWords(S.advice),true)}
+  else{render();later(()=>botAct(i),700)}
+}
+function nextStreet(){
+  for(const p of S.players){p.bet=0;if(!p.folded&&!p.win)p.last=p.allIn?'All-in':''}
+  S.curBet=0;S.minR=BB;
+  if(S.street===3)return showdown();
+  S.street++;S.board=S.run.slice(0,[0,3,4,5][S.street]);
+  log(`${STREET[S.street]}: ${S.board.map(ct).join(' ')}`);
+  speak(`${STREET[S.street]}: `+S.board.map(c=>NM[c%13]+' of '+SN[(c/13)|0]).join(', '),true);
+  const acts=IX().filter(canAct);
+  if(acts.length<=1){render();return later(nextStreet,1000)}
+  S.need=new Set(acts);S.turn=S.dealer;
+  render();later(advance,450);
+}
+function act(i,type,to){
+  const p=S.players[i],owe=S.curBet-p.bet,them=p.human?'You':p.name;
+  if(type==='fold'){p.folded=true;p.last='Fold';log(`${them} fold${p.human?'':'s'}.`)}
+  else if(type==='call'){
+    if(owe<=0){p.last='Check';log(`${them} check${p.human?'':'s'}.`)}
+    else{put(i,owe);p.last=p.allIn?`All-in $${p.total}`:`Call $${p.bet}`;log(`${them} call${p.human?'':'s'} $${p.bet}${p.allIn?' (all-in)':''}.`)}
+  }else{
+    const prev=S.curBet;put(i,Math.min(to,p.bet+p.chips)-p.bet);
+    if(p.bet>prev){const inc=p.bet-prev;if(inc>=S.minR)S.minR=inc;S.curBet=p.bet;S.need=new Set(IX().filter(j=>j!==i&&canAct(j)))}
+    p.last=p.allIn?`All-in $${p.bet}`:`${prev===0?'Bet':'Raise to'} $${p.bet}`;
+    log(`${them} ${prev===0?(p.human?'bet':'bets'):(p.human?'raise to':'raises to')} $${p.bet}${p.allIn?' (all-in)':''}.`);
+  }
+  if(!p.human&&S.log[0])speak(S.log[0].s,true);
+  S.need.delete(i);
+  advance();
+}
+function scripted(i){
+  const p=S.players[i],q=S.script&&S.script[p.name];if(!q||!q.length)return false;
+  const a=q.shift(),owe=Math.min(S.curBet-p.bet,p.chips),maxTo=p.bet+p.chips,minTo=Math.min(S.curBet+S.minR,maxTo);
+  if(a.type==='fold'){act(i,'fold');return true}
+  if(a.type==='check'&&owe>0)log(`${p.name} cannot check facing a bet, so calls.`);
+  if(a.type==='check'||a.type==='call'||p.chips<=owe){act(i,'call');return true}
+  const fixed=Math.max(minTo,Math.min(maxTo,a.allin?maxTo:(a.amt||minTo)));
+  if(a.amt&&!a.allin&&fixed!==a.amt)log(`${p.name}'s raise was changed to $${fixed} to fit the rules.`);
+  act(i,'raise',fixed);return true;
+}
+function botAct(i){
+  if(S.over||S.turn!==i)return;
+  if(scripted(i))return;
+  const p=S.players[i],opp=S.players.filter((q,j)=>j!==i&&!q.folded).length;
+  const e=equity(p.hole,S.board,opp,400),str=e*(opp+1);
+  const owe=Math.min(S.curBet-p.bet,p.chips),pot=potTotal(),po=owe>0?owe/(pot+owe):0;
+  const {loose,aggr}=p.style,r=Math.random();
+  const maxTo=p.bet+p.chips,minTo=Math.min(S.curBet+S.minR,maxTo);
+  const sizeTo=f=>Math.min(maxTo,Math.max(minTo,r5(S.curBet+(pot+owe)*f)));
+  if(owe<=0){
+    if(str>1.45-aggr*.25&&r<.6+aggr*.35)return act(i,'raise',sizeTo(.5+r*.3));
+    if(r<.04+aggr*.1)return act(i,'raise',sizeTo(.5));
+    return act(i,'call');
+  }
+  if(str>1.9-aggr*.3&&r<.35+aggr*.4&&p.chips>owe)return act(i,'raise',sizeTo(.7+r*.3));
+  if(e+loose*.12>=po*(1-loose*.25))return act(i,'call');
+  if(S.street===0&&owe<=BB&&r<loose*.5)return act(i,'call');
+  act(i,'fold');
+}
+function finish(){
+  const w=S.players.findIndex(p=>!p.folded),p=S.players[w],amt=potTotal();
+  p.chips+=amt;p.win=true;p.last=`Wins $${amt}`;
+  S.msg=`${p.human?'You win':p.name+' wins'} $${amt}. Everyone else folded.`;log(S.msg);endHand();
+}
+function showdown(){
+  S.street=4;const ps=S.players,live=IX().filter(i=>!ps[i].folded);
+  const sc=ps.map(p=>p.folded?-1:ev(p.hole.concat(S.board))),con=ps.map(p=>p.total),won=ps.map(()=>0);
+  for(const i of live){ps[i].shown=true;log(`${ps[i].human?'You show':ps[i].name+' shows'} ${describe(sc[i])}.`)}
+  while(true){
+    const el=live.filter(i=>con[i]>0);if(!el.length)break;
+    const lvl=Math.min(...el.map(i=>con[i]));let amt=0;
+    for(let i=0;i<con.length;i++){const t=Math.min(con[i],lvl);amt+=t;con[i]-=t}
+    const best=Math.max(...el.map(i=>sc[i])),w=el.filter(i=>sc[i]===best),share=Math.floor(amt/w.length);
+    w.forEach(i=>won[i]+=share);won[w[0]]+=amt-share*w.length;
+  }
+  const rest=con.reduce((a,b)=>a+b,0);if(rest){const best=Math.max(...live.map(i=>sc[i]));won[live.find(i=>sc[i]===best)]+=rest}
+  const msgs=[];
+  won.forEach((a,i)=>{if(a>0){const p=ps[i];p.chips+=a;p.win=true;p.last=`Wins $${a}`;msgs.push(`${p.human?'You win':p.name+' wins'} $${a} with ${describe(sc[i])}.`)}});
+  S.msg=msgs.join(' ');msgs.forEach(m=>log(m));endHand();
+}
+function endHand(){S.over=true;S.waitHuman=false;S.turn=-1;render();if(S.msg)later(()=>speak(S.msg,true),300)}
+function speak(t,q){
+  try{if(!S.speak||!window.speechSynthesis||!t)return;if(!q)speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(t.replace(/\$(\d+)/g,'$1 dollars'));
+    const v=speechSynthesis.getVoices().find(x=>x.name===S.voice);if(v){u.voice=v;u.lang=v.lang}
+    u.rate=S.rate||1;speechSynthesis.speak(u)}catch(e){}
+}
+function loadVoices(){
+  try{
+    const vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));if(!vs.length)return;
+    if(!S.voice)S.voice=(vs.find(v=>v.default)||vs[0]).name;
+    const sel=$('voice');sel.innerHTML='';
+    for(const v of vs){const o=document.createElement('option');o.value=v.name;o.textContent=v.name.replace(/^Microsoft /,'').replace(/ Online \(Natural\)/,' (natural)')+' · '+v.lang;sel.appendChild(o)}
+    sel.value=S.voice;
+  }catch(e){}
+}
+function adviceWords(a){
+  if(!a)return '';
+  const v={Fold:'Fold.',Check:'Check.',Call:`Call ${a.owe} dollars.`,Bet:`Bet ${a.size} dollars.`,Raise:`Raise to ${a.size} dollars.`}[a.rec];
+  return `${v} Your chance to win is about ${Math.round(a.e*100)} percent.`+(a.owe>0?` You need ${Math.round(a.need*100)} percent to call.`:'')+' '+a.why[a.why.length-1];
+}
+
+function coach(){
+  const p=S.players[0],opp=S.players.filter((q,j)=>j&&!q.folded).length;
+  const e=equity(p.hole,S.board,opp,2500),fair=1/(opp+1);
+  const owe=Math.min(S.curBet-p.bet,p.chips),pot=potTotal(),po=owe>0?owe/(pot+owe):0;
+  const pre=S.street===0,facing=owe>0&&S.curBet>(pre?BB:0),need=owe>0?Math.min(.95,po+(facing?.04:0)):0;
+  const maxTo=p.bet+p.chips,minTo=Math.min(S.curBet+S.minR,maxTo),clamp=v=>Math.max(minTo,Math.min(maxTo,v));
+  let rec,size=0;
+  if(owe<=0){if(e>Math.max(.5,fair*1.7)){rec='Bet';size=clamp(r5(Math.max(BB,pot*.6)))}else rec='Check'}
+  else if(e>need&&e>Math.max(.55,fair*2)&&p.chips>owe){rec='Raise';size=clamp(S.curBet+r5((pot+owe)*.75))}
+  else rec=e>=need?'Call':'Fold';
+  const why=[`Your hand: ${pre?holeName(p.hole):describe(ev(p.hole.concat(S.board)))}.`,
+    `Against ${opp} opponent${opp>1?'s':''} still in, you win about ${pct(e)} of the time. An average hand would win ${pct(fair)}.`];
+  if(pre){if(e/fair>1.5)why.push('This is a strong starting hand.');else if(e/fair<.9)why.push('Most hands like this should be folded before the flop unless it is cheap to see one.')}
+  if(owe>0){why.push(`Calling costs $${owe} to win a pot of $${pot}, so you need to win at least ${pct(po)} of the time to break even.`);
+    if(facing)why.push('Someone has bet, so their hand is probably better than random. The coach asks for a little extra.')}
+  if(S.street===1||S.street===2){const o=outs(p.hole,S.board),k=S.street===1?4:2;
+    if(o)why.push(`${o} unseen card${o>1?'s':''} would improve your hand. Rule of ${k}: ${o} × ${k} ≈ ${Math.min(o*k,100)}% to hit one.`)}
+  why.push({Fold:'Your chance is below what the call costs, so calling loses money over time.',Call:'Your chance beats the price of the call, so calling makes money over time.',
+    Raise:'You are well ahead of an average hand. Raise so weaker hands pay more.',Bet:'You are probably ahead. Bet so weaker hands pay to stay in.',
+    Check:'Your hand is not strong enough to bet. Checking is free, so see the next card.'}[rec]);
+  return {rec,size,e,need,owe,fair,why};
+}
+function human(type,to){
+  if(!S.waitHuman||S.over)return;
+  try{if(S.speak)speechSynthesis.cancel()}catch(e){}
+  const a=S.advice,did=type==='fold'?'Fold':type==='call'?(a.owe>0?'Call':'Check'):(a.owe>0?'Raise':'Bet');
+  S.stats.total++;const same=did===a.rec;if(same)S.stats.agree++;
+  const past={Fold:'folded',Call:'called',Check:'checked',Bet:'bet',Raise:'raised'}[did];
+  let t=same?`You ${past}. That matches the coach.`:`You ${past}; the coach said ${a.rec.toLowerCase()}.`;
+  if(did==='Fold'&&a.owe<=0)t='You folded when checking was free. Never fold when it costs nothing to stay in.';
+  S.feedback={t,same};S.waitHuman=false;
+  if(S.hide)speak(`${t} ${adviceWords(a)}`);
+  act(0,type,to);
+}
+
+/* Set-up: reads typed or dictated text such as "5 players, my hand ace of hearts king of diamonds, flop ace of diamonds king of spades two of spades" */
+const RW={ace:12,aces:12,a:12,king:11,kings:11,k:11,queen:10,queens:10,q:10,jack:9,jacks:9,j:9,ten:8,t:8,'10':8,nine:7,'9':7,eight:6,'8':6,seven:5,'7':5,six:4,'6':4,five:3,'5':3,four:2,for:2,'4':2,three:1,'3':1,two:0,to:0,too:0,'2':0,deuce:0};
+const SW={spade:0,spades:0,s:0,'♠':0,heart:1,hearts:1,h:1,'♥':1,diamond:2,diamonds:2,d:2,'♦':2,club:3,clubs:3,c:3,'♣':3};
+const NW={two:2,three:3,four:4,five:5,six:6,'2':2,'3':3,'4':4,'5':5,'6':6};
+const AN={rosa:0,dev:1,mika:2,sam:3,lou:4};
+const NUMW={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+const NUMRE='(?:(?:'+Object.keys(NUMW).join('|')+'|hundred|and)\\b\\s*)+';
+const ACT=new RegExp('\\b(rosa|dev|mika|sam|lou)\\s+(?:(?:also|then|just|has|will|goes|go)\\s+)*(re\\s*raises?|raises?|bets?|calls?|checks?|folds?|limps?|shoves?|pushes?|all\\s*in)\\b(\\s+all\\s*in)?(?:\\s+(?:to|for|by)?\\s*\\$?\\s*(\\d+|'+NUMRE+'))?','g');
+function wordsNum(s){let cur=0,ok=false;for(const w of s.split(/\s+/).filter(Boolean)){if(w==='and')continue;if(w==='hundred'){cur=(cur||1)*100;ok=true}else if(NUMW[w]!==undefined){cur+=NUMW[w];ok=true}else return null}return ok?cur:null}
+const SEC={hand:'hand',hands:'hand',cards:'hand',card:'hand',hole:'hand',holding:'hand',have:'hand',flop:'flop',flopped:'flop',turn:'turn',river:'river',board:'board'};
+function parseSetup(txt){
+  const errors=[],notes=[];let n=null;
+  let t=' '+txt.toLowerCase().replace(/[♠♥♦♣]/g,m=>' '+m+' ').replace(/[,.;:!?()\-]/g,' ')+' ';
+  const big=t.match(/\b(\d+|seven|eight|nine|ten)\s+(players?|people)\b/);
+  const m=t.match(/\b(two|three|four|five|six|[2-6])\s*(players?|people|handed|of us)\b/);
+  if(m){n=NW[m[1]];t=t.replace(m[0],' ')}
+  else if(/\bheads\s*up\b/.test(t)){n=2;t=t.replace(/\bheads\s*up\b/,' ')}
+  else if(big)errors.push('The table seats 2 to 6 players.');
+  const acts=[];
+  t=t.replace(ACT,(m0,nm,vb,ai,am)=>{
+    const v=vb.replace(/\s+/g,'');
+    const ty=/^(re)?raise/.test(v)?'raise':/^bet/.test(v)?'bet':/^(call|limp)/.test(v)?'call':/^check/.test(v)?'check':/^fold/.test(v)?'fold':'raise';
+    const allin=!!ai||/^(allin|shove|push)/.test(v);
+    const amt=am?(/^\d/.test(am)?+am:wordsNum(am.trim())):null;
+    const name=nm[0].toUpperCase()+nm.slice(1),type=ty==='bet'?'raise':ty;
+    const label=allin&&type==='raise'?'goes all in':type==='raise'?(ty==='bet'?'bets':'raises to')+(amt?' $'+amt:''):type==='fold'?'folds':type==='check'?'checks':'calls';
+    acts.push({name,type,amt,allin,label});return ' ';
+  });
+  let pos=null;const pm=t.match(/\b(?:(?:on|in|at)\s+)?the\s+(button|dealer|small blind|big blind)\b/);
+  if(pm){pos=pm[1]==='dealer'?'button':pm[1];t=t.replace(pm[0],' ')}
+  const w=t.split(/\s+/).filter(Boolean),sec={hand:[],flop:[],turn:[],river:[],board:[]};let cur='hand';
+  for(let i=0;i<w.length;i++){
+    const x=w[i];
+    if(SEC[x]){cur=SEC[x];continue}
+    const cm=x.match(/^(10|[2-9tjqka])([shdc])$/);
+    if(cm){sec[cur].push(RW[cm[1]]+13*SW[cm[2]]);continue}
+    if(RW[x]!==undefined){
+      let j=i+1;if(w[j]==='of')j++;
+      const s=w[j];
+      if(s!==undefined&&SW[s]!==undefined&&(s.length>1||w[i+1]==='of'||/^[♠♥♦♣]$/.test(s))){sec[cur].push(RW[x]+13*SW[s]);i=j;continue}
+      if(x.length>1&&!['to','too','for','a'].includes(x))errors.push(`I heard "${x}" but no suit. Say it like "${x} of spades".`);
+    }
+  }
+  let {hand,flop,turn,river,board}=sec;
+  if(!flop.length&&river.length>=3){flop=river.splice(0,3);notes.push('The three cards after "river" were used as the flop. The river is the fifth card.')}
+  if(!flop.length&&turn.length>=3){flop=turn.splice(0,3);notes.push('The three cards after "turn" were used as the flop. The turn is the fourth card.')}
+  if(hand.length>2)errors.push('Only two cards go in your hand.');
+  if(flop.length>3)errors.push('The flop is three cards.');
+  if(turn.length>1)errors.push('The turn is one card.');
+  if(river.length>1)errors.push('The river is one card.');
+  const b=[null,null,null,null,null];flop.slice(0,3).forEach((c,i)=>b[i]=c);
+  if(turn.length)b[3]=turn[0];if(river.length)b[4]=river[0];
+  for(const c of board){const k=b.indexOf(null);if(k<0){errors.push('The board only has five cards.');break}b[k]=c}
+  const all=[...hand,...b.filter(c=>c!=null)],dup=all.find((c,i)=>all.indexOf(c)!==i);
+  if(dup!==undefined)errors.push(`${ct(dup)} is in there twice.`);
+  return {n,hole:hand.length?hand.slice(0,2):null,board:b,errors,notes,acts,pos};
+}
+function showSetup(extra){
+  const el=$('smsg'),su=S.setup;el.className='smsg';
+  if(!su){el.textContent=extra||'';return}
+  const part=(lab,cs)=>`${lab}: ${cs.some(c=>c!=null)?cs.map(c=>c==null?'?':ct(c)).join(' '):'random'}`;
+  el.textContent=[`${N()} players`,part('Your hand',su.hole||[null]),part('Flop',su.board.slice(0,3)),part('Turn',[su.board[3]]),part('River',[su.board[4]]),...(su.pos?['You are on the '+su.pos]:[]),...(su.acts&&su.acts.length?['Moves: '+su.acts.map(a=>a.name+' '+a.label).join(', ')]:[])].join(' · ')+(extra?' '+extra:'');
+}
+function applySetup(){
+  const txt=$('say').value.trim(),r=parseSetup(txt);
+  if(r.errors.length){$('smsg').className='smsg err';$('smsg').textContent=r.errors.join(' ');return}
+  let n=r.n||+$('nPl').value;
+  const top=r.acts.reduce((a,x)=>Math.max(a,AN[x.name.toLowerCase()]),-1);
+  if(top+2>n){
+    if(r.n){const bad=r.acts.find(x=>AN[x.name.toLowerCase()]+2>n).name;$('smsg').className='smsg err';$('smsg').textContent=`${bad} is not at a ${n}-player table. The opponents are ${ROSTER.slice(0,n-1).map(p=>p.name).join(', ')}.`;return}
+    n=Math.min(6,top+2);
+  }
+  const any=r.hole||r.board.some(c=>c!=null)||r.acts.length||r.pos;
+  S.setup=any?{hole:r.hole,board:r.board,repeat:$('rep').checked,skip:$('skip').checked&&!r.acts.length,acts:r.acts,pos:r.pos}:null;
+  seatPlayers(n);showSetup(r.notes.join(' ')||(any?'':'No cards given, so they will be dealt at random.'));
+  newHand();
+}
+
+function cardH(c,cls=''){const r=c%13,s=(c/13)|0;return `<div class="card${s===1||s===2?' red':''}${cls?' '+cls:''}" role="img" aria-label="${NM[r]} of ${SN[s]}"><b>${RN[r]}</b><i>${SU[s]}</i></div>`}
+const BACK='<div class="card back" role="img" aria-label="Hidden card"></div>',SLOT='<div class="card slot"></div>';
+function render(){
+  for(let k=0;k<6;k++){
+    const el=$('pos'+k),i=S.players.findIndex(p=>p.pos===k);
+    if(i<0){el.hidden=true;el.innerHTML='';continue}
+    el.hidden=false;const p=S.players[i],show=p.human||p.shown;
+    el.className=`seat p${k}${p.folded?' out':''}${S.turn===i&&!S.over?' on':''}${p.win?' win':''}`;
+    const cards=p.folded&&!p.human?'':p.hole.map(c=>show?cardH(c):BACK).join('');
+    el.innerHTML=`${S.dealer===i?'<span class="dbtn" title="Dealer button">D</span>':''}<div class="nm">${p.name}${p.human?'':`<small>${p.label}</small>`}</div><div class="hc">${cards}</div><div class="ch">$${p.chips.toLocaleString()}</div><div class="tag">${p.last||'&nbsp;'}</div>`;
+  }
+  $('pot').innerHTML=`Pot $${potTotal().toLocaleString()} <small>· ${STREET[S.street]} · hand ${S.hand}</small>`;
+  const fixedB=S.setup?S.setup.board:[];
+  $('board').innerHTML=[0,1,2,3,4].map(k=>S.board[k]!==undefined?cardH(S.board[k],(k>=S.shown?'new ':'')+(fixedB[k]!=null?'fix':'')):SLOT).join('');
+  S.shown=S.board.length;
+  $('msg').textContent=S.msg;
+  renderCtl();renderCoach();renderLog();
+}
+function limits(){
+  const p=S.players[0],owe=Math.min(S.curBet-p.bet,p.chips),pot=potTotal(),maxTo=p.bet+p.chips,minTo=Math.min(S.curBet+S.minR,maxTo);
+  const cl=v=>Math.max(minTo,Math.min(maxTo,v));
+  return {p,owe,maxTo,minTo,half:cl(S.curBet+r5((pot+owe)*.5)),full:cl(S.curBet+pot+owe)};
+}
+function renderCtl(){
+  const my=S.waitHuman;
+  $('bNext').hidden=!S.over;$('acts').hidden=!my;$('sizer').hidden=!my;
+  $('wait').hidden=my||S.over;$('wait').textContent=S.turn>=0?`${S.players[S.turn].name} is thinking…`:'Dealing…';
+  if(!my)return;
+  const L=limits(),canR=L.p.chips>L.owe;
+  $('bCall').textContent=L.owe>0?(L.owe>=L.p.chips?`All-in $${L.owe}`:`Call $${L.owe}`):'Check';
+  $('bRaise').hidden=!canR;$('sizer').hidden=!canR;
+  if(!canR)return;
+  const a=S.advice,r=$('rAmt');r.min=L.minTo;r.max=L.maxTo;
+  r.value=a&&a.size&&!S.hide?a.size:L.minTo;
+  const ps=[['Min',L.minTo],['½ pot',L.half],['Pot',L.full],['All-in',L.maxTo]];
+  if(a&&a.size&&!S.hide)ps.unshift(['Coach $'+a.size,a.size,'co']);
+  $('pre').innerHTML=ps.map(([n,v,c])=>`<button type="button" data-v="${v}"${c?' class="co"':''}>${n}</button>`).join('');
+  updRaise();
+}
+function updRaise(){const L=limits(),v=+$('rAmt').value;$('bRaise').textContent=v>=L.maxTo?`All-in $${v}`:`${S.curBet>0?'Raise to':'Bet'} $${v}`}
+function renderCoach(){
+  const a=S.advice,hidden=S.hide&&S.waitHuman;
+  $('score').textContent=S.stats.total?`You have matched the coach on ${S.stats.agree} of ${S.stats.total} decisions (${pct(S.stats.agree/S.stats.total)}).`:'';
+  const fb=$('fb');fb.textContent=S.feedback?S.feedback.t:'';fb.className='fb'+(S.feedback&&!S.feedback.same?' miss':'');
+  if(!a){$('verdict').className='verdict';$('verdict').innerHTML='<small>The coach speaks up when it is your turn.</small>';$('meter').innerHTML='';$('why').innerHTML='';return}
+  if(hidden){$('verdict').className='verdict';$('verdict').innerHTML='Your call <small>advice shows after you act</small>';$('meter').innerHTML='';$('why').innerHTML='';return}
+  $('verdict').className='verdict v-'+a.rec;
+  $('verdict').innerHTML=a.rec+(a.size?` <small>to $${a.size}</small>`:'');
+  const mk=a.owe>0?a.need:a.fair;
+  $('meter').innerHTML=`<div class="bar"><span class="fill" style="width:${(a.e*100).toFixed(1)}%"></span><span class="mark" style="left:${(mk*100).toFixed(1)}%"></span></div>
+  <div class="legend"><span>Your chance to win <b>${pct(a.e)}</b></span><span>${a.owe>0?'Needed to call':'Average hand'} <b>${pct(mk)}</b></span></div>`;
+  $('why').innerHTML=a.why.map(w=>`<li>${w}</li>`).join('');
+}
+function renderLog(){
+  const ul=$('log');ul.innerHTML='';
+  for(const l of S.log.slice(0,60)){const li=document.createElement('li');li.textContent=l.s;if(l.hd)li.className='hd';ul.appendChild(li)}
+}
+
+$('bFold').onclick=()=>human('fold');
+$('bCall').onclick=()=>human('call');
+$('bRaise').onclick=()=>human('raise',+$('rAmt').value);
+$('rAmt').oninput=updRaise;
+$('pre').onclick=e=>{const b=e.target.closest('button');if(b){$('rAmt').value=b.dataset.v;updRaise()}};
+$('bNext').onclick=()=>newHand();
+$('hide').onchange=e=>{S.hide=e.target.checked;render()};
+try{loadVoices();speechSynthesis.onvoiceschanged=loadVoices}catch(e){}
+$('voice').onchange=e=>{S.voice=e.target.value;speak('This is how the coach will sound.')};
+$('rate').oninput=e=>{S.rate=+e.target.value};
+$('rate').onchange=()=>speak('This is how fast the coach will talk.');
+$('tts').onchange=e=>{S.speak=e.target.checked;$('vrow').hidden=!S.speak;if(S.speak)speak(S.waitHuman&&!S.hide?adviceWords(S.advice):'Advice will be read aloud.');else try{speechSynthesis.cancel()}catch(x){}};
+$('bSay').onclick=()=>speak(S.waitHuman&&!S.hide?adviceWords(S.advice):S.over?S.msg:adviceWords(S.advice));
+$('bDeal').onclick=applySetup;
+$('say').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();applySetup()}});
+$('bClear').onclick=()=>{S.setup=null;$('say').value='';showSetup('Back to random cards from the next hand.')};
+$('nPl').onchange=e=>{seatPlayers(+e.target.value);showSetup();newHand()};
+$('rep').onchange=e=>{if(S.setup)S.setup.repeat=e.target.checked};
+$('skip').onchange=e=>{if(S.setup)S.setup.skip=e.target.checked};
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||/^(TEXTAREA|SELECT|INPUT)$/.test(e.target.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+  const k=e.key.toLowerCase();
+  if(S.over&&k==='n')newHand();
+  else if(S.waitHuman){if(k==='f')human('fold');else if(k==='c')human('call');else if(k==='r'&&!$('bRaise').hidden)human('raise',+$('rAmt').value)}
+});
+
+function start(d){
+  d=d||{};
+  S.bank=d.bank||{};if(d.stats)S.stats=d.stats;
+  if(d.hide){S.hide=true;$('hide').checked=true}
+  if(d.speak){S.speak=true;$('tts').checked=true;$('vrow').hidden=false}
+  if(d.voice){S.voice=d.voice;loadVoices()}
+  if(d.rate){S.rate=d.rate;$('rate').value=d.rate}
+  seatPlayers(POS[d.n]?d.n:4);
+  newHand();
+}
+window.claude?.hot?.snapshot?.(()=>{const bank={...S.bank};for(const p of S.players)bank[p.name]=p.chips+(S.over?0:p.total);return {bank,n:N(),stats:S.stats,hide:S.hide,speak:S.speak,voice:S.voice,rate:S.rate}});
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
