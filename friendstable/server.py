@@ -36,6 +36,7 @@ class FriendsServer:
 
     def __init__(self, port=PORT, speaker=None, table=None):
         self.table = table or Table()
+        self.table.auto = True
         self._speaker = speaker
         self._changed = threading.Condition()
         self._stopping = False
@@ -66,6 +67,7 @@ class FriendsServer:
         except OSError:
             server = ThreadingHTTPServer((address, 0), Handler)
         server.daemon_threads = True
+        server.handle_error = lambda *_: None  # someone closed their page mid-answer
         server.name = f"{address}:{server.server_port}"
         return server
 
@@ -167,7 +169,11 @@ class FriendsServer:
             "go": lambda: table.go(seat),
             "hold": lambda: table.hold(seat),
             "reading": lambda: table.reading(seat, bool(asked.get("done"))),
-            "help": lambda: table.help(seat, bool(asked.get("on")), asked.get("wait", 12)),
+            "help": lambda: table.help(seat, bool(asked.get("on")), asked.get("wait", 12),
+                                       bool(asked.get("vary", True)),
+                                       bool(asked.get("ask_all_in"))),
+            "auto": lambda: table.deal_by_itself(seat, bool(asked.get("on"))),
+            "listening": lambda: table.listening(seat, bool(asked.get("on"))),
             "computer": lambda: table.add_computer(seat),
             "fewer": lambda: table.remove_computer(seat),
             "leave": lambda: table.leave(seat),

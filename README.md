@@ -48,10 +48,17 @@ It works without the internet, and closes to others when you press the button ag
 Anyone can tick these for their own seat:
 
 - **Coach plays for me unless I choose**: the coach says what it would do, waits,
-  then does it. Any other choice wins. It never goes all in without a yes; with no
-  answer for 90 seconds it checks or folds instead.
+  then does it. The wait changes each turn, from 3 to 12 seconds, unless you set it
+  otherwise. Any other choice wins. Once started, the game needs no input. Tick
+  **Ask me before going all in** to have it wait for a yes; with no answer for 90
+  seconds it checks or folds instead.
 - **Read the game aloud**, **Very big words**, and on Android phones **Buzz this
   phone**: one buzz is fold, two check or call, three bet or raise, one long all in.
+
+This coach also judges what others may hold from how they bet, how much, and how often
+they usually raise. It never sees hidden cards. The practice table's coach doesn't do this.
+
+Hands deal themselves after a few seconds. Anyone can pause that or deal sooner.
 
 Keys: F fold, C check or call, R raise, Space do what the coach says, W wait, H hear
 it again. Everyone sees a "Coach helping" badge on helped seats.

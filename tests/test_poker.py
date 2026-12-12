@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from friendstable.poker import advise, card, describe, equity, evaluate
+from friendstable.poker import advise, card, describe, equity, evaluate, start_score
 
 
 def cards(text):
@@ -43,9 +43,9 @@ def test_chances_are_about_right():
     assert equity(cards("Th 3d"), board, 5, 200, rng) == 1
 
 
-def ask(hole, board="", opp=1, bet=0, chips=1000, pot=15, current=10, least=10):
+def ask(hole, board="", opp=1, bet=0, chips=1000, pot=15, current=10, least=10, reads=None):
     return advise(cards(hole), cards(board), opp, bet, chips, pot, current, least,
-                  rng=random.Random(1))
+                  rng=random.Random(1), reads=reads)
 
 
 def test_bad_hand_facing_a_bet_folds():
@@ -70,3 +70,42 @@ def test_raise_for_everything_is_all_in():
 def test_call_for_the_last_chips_is_all_in():
     advice = ask("As Ah", chips=50, pot=400, current=200)
     assert advice["move"] == "call" and advice["all_in"]
+
+
+# --- judging other people's hands from how they bet
+
+
+def chance(hole, board="", reads=None, opp=1):
+    return equity(cards(hole), cards(board), opp, 4000, random.Random(2), reads)
+
+
+def test_starting_hands_are_ranked_sensibly():
+    order = ["As Ah", "Kd Kh", "As Ks", "Td Th", "Ah Js", "Kh 9h", "Js 4d", "7h 2d"]
+    scores = [start_score(*cards(hand)) for hand in order]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_stronger_betting_means_a_smaller_chance():
+    quiet, called, raised, again = (chance("Ah Js", reads=[(k, 1)]) for k in (1, 2, 3, 5))
+    assert quiet > called > raised > again
+    assert quiet == pytest.approx(chance("Ah Js"), abs=.03)
+
+
+def test_betting_on_the_flop_counts_too():
+    board = "Kd 9h 5s"
+    assert chance("Qs Qh", board, [(1, 4)]) < chance("Qs Qh", board, [(1, 1)]) - .1
+
+
+def test_unbeatable_hands_stay_unbeatable():
+    assert chance("Th 3d", "Ah Kh Qh Jh 2c", [(5, 5)]) == 1
+
+
+def test_aces_before_the_flop_raise_at_a_full_table():
+    for opp in range(1, 6):
+        advice = ask("As Ah", opp=opp, pot=15 + 10 * (opp - 1), reads=[(1, 1)] * opp)
+        assert advice["move"] == "raise", opp
+
+
+def test_poor_hands_still_fold_to_a_raise():
+    advice = ask("Qs 7h", opp=2, pot=75, current=40, least=30, reads=[(3, 1), (1, 1)])
+    assert advice["move"] == "fold"

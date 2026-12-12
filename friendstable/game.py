@@ -15,6 +15,10 @@ SMALL_BLIND, START = 5, 1000
 SEATS = 6
 AWAY_SECONDS = 90       # an unanswered turn is checked or folded after this long
 HELP_SECONDS = (5, 60)  # how long the coach may wait before playing
+SHORTEST_WAIT = 3        # when the wait varies, it's never shorter than this
+NEXT_HAND_SECONDS = 7    # between a hand ending and the next dealing itself
+LISTENING_SECONDS = 60   # the longest that waits for someone hearing the last hand
+GONE_SECONDS = 45        # nobody looking for this long means everyone has left
 STREETS = ["Before the flop", "Flop", "Turn", "River"]
 # Name, how readily they call, and how often they raise: as on the practice table.
 COMPUTERS = [("Rosa", .1, .3), ("Dev", .55, .95), ("Mika", .95, .15), ("Sam", .3, .6),
@@ -30,8 +34,10 @@ class Player:
         self.name, self.style = label, style
         self.token = secrets.token_urlsafe(16)
         self.chips = START
-        self.helped, self.wait = False, 12
+        self.helped, self.wait, self.vary, self.ask_all_in = False, 12, True, False
         self.gone = False
+        self.choices = self.raises = 0  # how often they've raised, over all hands
+        self.seen = 0.0  # when their page last asked for the table
         self.new_hand(False)
 
     def new_hand(self, playing):
@@ -39,6 +45,7 @@ class Player:
         self.hole, self.bet, self.total = [], 0, 0
         self.folded, self.all_in = not playing, False
         self.shown, self.won, self.last = False, False, ""
+        self.read = [1, 1]  # how strong their betting looks, before and after the flop
 
     @property
     def can_act(self):
@@ -54,6 +61,9 @@ class Table:
         self.hand, self.over = 0, True
         self._dealer = None
         self._event = 0
+        self.auto = False     # whether hands deal themselves
+        self._over_at = 0.0
+        self._listening = set()
         self._clear()
 
     def _clear(self):
@@ -73,6 +83,7 @@ class Table:
         if len(self.players) >= SEATS:
             raise Refused("The table is full.")
         player = Player(label, style)
+        player.seen = self._clock()
         self.players.append(player)
         self._say(f"{label} joins the table.")
         return player.token
@@ -110,11 +121,12 @@ class Table:
                 if sum(not p.folded for p in self.players) == 1:
                     self._finish()
 
-    def help(self, token, on, wait=12):
+    def help(self, token, on, wait=12, vary=True, ask_all_in=False):
         player = self._player(token)
         if not isinstance(wait, (int, float)) or isinstance(wait, bool):
             raise Refused("That isn't a number of seconds.")
         player.wait = max(HELP_SECONDS[0], min(HELP_SECONDS[1], wait))
+        player.vary, player.ask_all_in = bool(vary), bool(ask_all_in)
         if bool(on) != player.helped:
             player.helped = bool(on)
             self._say(f"The coach is now helping {player.name}." if on
@@ -136,10 +148,26 @@ class Table:
         self._player(token)
         if not self.over:
             raise Refused("This hand isn't finished yet.")
+        self._deal()
+
+    def deal_by_itself(self, token, on):
+        player = self._player(token)
+        if bool(on) != self.auto:
+            self.auto = bool(on)
+            self._over_at = self._clock()
+            self._say(f"{player.name} {'started' if on else 'paused'} the dealing.")
+
+    def listening(self, token, on):
+        """Someone is still hearing how the last hand ended, so don't deal yet."""
+        player = self._player(token)
+        (self._listening.add if on and self.over else self._listening.discard)(player)
+
+    def _deal(self):
         self.players = [p for p in self.players if not p.gone]
         if len(self.players) < 2:
             raise Refused("You need at least two players. Add a computer player to try it out.")
         self._clear()
+        self._listening.clear()
         self.hand, self.over = self.hand + 1, False
         self._say(f"Hand {self.hand}.")
         for player in self.players:
@@ -203,7 +231,7 @@ class Table:
         stage = 2 if done else 1
         if player is self.turn and plan and plan["deadline"] and plan["read"] < stage:
             plan["read"] = stage
-            plan["deadline"] = self._clock() + player.wait + (0 if done else 30)
+            plan["deadline"] = self._clock() + plan["wait"] + (0 if done else 30)
             self._changed()
 
     def _put(self, player, amount):
@@ -215,6 +243,7 @@ class Table:
 
     def _move(self, player, move, to=None):
         owe = self.current - player.bet
+        self._judge(player, move, to)
         if move == "fold":
             player.folded, player.last = True, "Fold"
             self._say(f"{player.name} folds.")
@@ -235,6 +264,27 @@ class Table:
             self._to_act = [p for p in self.players[at + 1:] + self.players[:at] if p.can_act]
         self._to_act = [p for p in self._to_act if p is not player]
         self._next_turn()
+
+    def _judge(self, player, move, to):
+        """Note what this move suggests about their cards. It uses only what everyone
+        at the table can see: who bet, how much, and how often they usually do."""
+        later = int(self.street > 0)
+        player.choices += 1
+        strength = 1
+        if move == "raise":
+            pot = sum(p.total for p in self.players)
+            big = to - self.current >= pot * .6
+            before = player.read[later]
+            strength = 3 + (later and big) + (2 if before >= 3 else 0)
+            often = player.raises / player.choices
+            if player.choices > 10:
+                strength += 1 if often < .1 else -1 if often > .3 else 0
+            if player.choices > 10 and often > .6:
+                strength -= 1
+            player.raises += 1
+        elif move in ("call", "check") and self.current - player.bet > 0:
+            strength = 2 if later or self.current > BIG_BLIND else 1
+        player.read[later] = max(player.read[later], min(6, strength))
 
     @staticmethod
     def _all_in(player):
@@ -280,6 +330,7 @@ class Table:
 
     def _finish(self):
         self.over, self.turn, self.plan, self._next = True, None, None, None
+        self._over_at = self._clock()
         live = [p for p in self.players if not p.folded]
         # Chips nobody could match go straight back.
         top, second = sorted((p.total for p in self.players), reverse=True)[:2]
@@ -318,8 +369,19 @@ class Table:
 
     # --- things that happen by themselves
 
+    def _deals_at(self):
+        """When the next hand deals itself, or None if it won't."""
+        here = [p for p in self.players if not p.gone]
+        if not (self.auto and self.over and self.hand) or len(here) < 2:
+            return None
+        return self._over_at + (LISTENING_SECONDS if self._listening else NEXT_HAND_SECONDS)
+
     def tick(self):
         now = self._clock()
+        deals_at = self._deals_at()
+        if deals_at is not None and now >= deals_at and any(
+                now - p.seen < GONE_SECONDS for p in self.players if not p.style):
+            return self._deal()
         if self._next is not None and now >= self._next:
             self._next_street()
         player = self.turn
@@ -332,8 +394,11 @@ class Table:
             return
         if player.helped and not self.plan:
             advice = self._ask(player)
-            self.plan = {**advice, "read": 0, "deadline": None
-                         if advice["all_in"] else now + player.wait}
+            wait = (self._rng.randint(SHORTEST_WAIT, round(player.wait)) if player.vary
+                    else player.wait)
+            asks = advice["all_in"] and player.ask_all_in
+            self.plan = {**advice, "read": 0, "wait": wait, "asks": asks,
+                         "deadline": None if asks else now + wait}
             self._changed()
         if self.plan and self.plan["deadline"] is not None and now >= self.plan["deadline"]:
             self._move(player, self.plan["move"], self.plan["to"])
@@ -342,9 +407,16 @@ class Table:
             self._move(player, "fold" if self.current > player.bet else "check")
 
     def _ask(self, player, **how):
-        others = sum(not p.folded for p in self.players if p is not player)
-        return self._advise(player.hole, self.board, others, player.bet, player.chips,
-                            sum(p.total for p in self.players), self.current, self.least, **how)
+        others = [p for p in self.players if p is not player and not p.folded]
+        advice = self._advise(player.hole, self.board, len(others), player.bet, player.chips,
+                              sum(p.total for p in self.players), self.current, self.least,
+                              reads=[tuple(p.read) for p in others], **how)
+        strong = [p.name for p in others if max(p.read) >= 3]
+        if strong:
+            who = " and ".join(strong)
+            advice["why"] += (f" {who} {'has' if len(strong) == 1 else 'have'} bet strongly, "
+                              "so probably not with nothing.")
+        return advice
 
     def _computer(self, player):
         """Plays like the practice table's characters."""
@@ -385,6 +457,7 @@ class Table:
         """Everything one player may know. Other players' cards are never included."""
         try:
             me = self._player(token)
+            me.seen = self._clock()
         except Refused:
             me = None
         players = []
@@ -401,6 +474,10 @@ class Table:
                 "pot": self.pot if self.over and self.hand else sum(p.total for p in self.players),
                 "players": players, "events": self.events, "joined": bool(me), "ask": None,
                 "coach": None}
+        deals_at = self._deals_at()
+        view["auto"] = self.auto
+        view["deals_in"] = (None if deals_at is None or self._listening
+                            else max(0, round(deals_at - self._clock(), 1)))
         if me and me is self.turn:
             owe = min(self.current - me.bet, me.chips)
             most = me.bet + me.chips
@@ -419,7 +496,7 @@ class Table:
                     words = "go all in"
                 view["coach"] = {
                     "move": move, "to": self.plan["to"], "words": words, "why": self.plan["why"],
-                    "reading": self.plan["read"] == 1,
-                    "asks": self.plan["all_in"], "all_in": self.plan["all_in"],
+                    "reading": self.plan["read"] == 1, "wait": self.plan["wait"],
+                    "asks": self.plan["asks"], "all_in": self.plan["all_in"],
                     "left": None if left is None else max(0, round(left - self._clock(), 1))}
         return view

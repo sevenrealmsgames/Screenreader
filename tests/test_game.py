@@ -2,7 +2,8 @@ import random
 
 import pytest
 
-from friendstable.game import AWAY_SECONDS, Refused, Table
+from friendstable.game import AWAY_SECONDS, NEXT_HAND_SECONDS, Refused, Table
+from friendstable import poker
 from friendstable.poker import card
 
 
@@ -131,7 +132,7 @@ def test_nobody_is_sent_anyone_elses_cards():
 
 def helped(advice, *, wait=10):
     table, (a, b), clock = make("Ann", "Bob", advise=lambda *args, **kw: advice)
-    table.help(a, True, wait)
+    table.help(a, True, wait, vary=False, ask_all_in=True)
     deal(table, clock)
     return table, a, b, clock
 
@@ -277,3 +278,219 @@ def test_countdown_starts_after_the_advice_has_been_read_aloud():
     table.reading(a)                # asking again can't put it off for ever
     run(table, clock, 4)
     assert turn(table).name == "Bob"
+
+
+def test_wait_is_different_each_turn_between_three_seconds_and_the_longest():
+    table, (a, b), clock = make("Ann", "Bob", advise=lambda *args, **kw: CALL)
+    table.help(a, True, 12)
+    waits = []
+    for _ in range(60):
+        table.deal(a)
+        while not table.over:
+            if turn(table) is table.players[0]:
+                start, shown = clock.now, None
+                while turn(table) is table.players[0]:
+                    run(table, clock, .25)
+                    shown = shown or table.view(a)["coach"]
+                waits.append(clock.now - start)
+                assert abs(shown["wait"] - waits[-1]) <= .5
+            elif turn(table):
+                table.act(b, "call")
+            else:
+                run(table, clock, .25)
+    assert 3 <= min(waits) < 4 and 11 < max(waits) <= 12.5
+    assert len({round(w) for w in waits}) >= 8
+
+
+def test_varied_wait_still_starts_after_reading_aloud():
+    table, (a, b), clock = make("Ann", "Bob", advise=lambda *args, **kw: CALL)
+    table.help(a, True, 12)
+    deal(table, clock)
+    wait = table.view(a)["coach"]["wait"]
+    table.reading(a)
+    run(table, clock, 20)
+    assert turn(table).name == "Ann"
+    table.reading(a, done=True)
+    run(table, clock, wait - .5)
+    assert turn(table).name == "Ann"
+    run(table, clock, 1)
+    assert turn(table).name == "Bob"
+
+
+# --- dealing by itself
+
+
+def finished_hand():
+    table, (a, b), clock = make("Ann", "Bob")
+    table.auto = True
+    deal(table, clock)
+    table.act(a, "fold")
+    return table, a, b, clock
+
+
+def test_next_hand_deals_itself_after_a_pause():
+    table, a, b, clock = finished_hand()
+    assert 0 < table.view(a)["deals_in"] <= NEXT_HAND_SECONDS
+    run(table, clock, NEXT_HAND_SECONDS - 1)
+    assert table.over
+    run(table, clock, 2)
+    assert table.hand == 2 and not table.over
+
+
+def test_first_hand_waits_for_someone_to_start():
+    table, _, clock = make("Ann", "Bob")
+    table.auto = True
+    run(table, clock, 60)
+    assert table.hand == 0 and table.view(None)["deals_in"] is None
+
+
+def test_dealing_can_be_paused_and_started_again():
+    table, a, b, clock = finished_hand()
+    table.deal_by_itself(b, False)
+    run(table, clock, 30)
+    assert table.over and table.view(a)["deals_in"] is None
+    table.deal_by_itself(a, True)
+    run(table, clock, NEXT_HAND_SECONDS + 1)
+    assert table.hand == 2
+
+
+def test_next_hand_waits_while_the_last_one_is_still_being_read_aloud():
+    table, a, b, clock = finished_hand()
+    table.listening(a, True)
+    run(table, clock, NEXT_HAND_SECONDS + 10)
+    assert table.over
+    table.listening(a, False)
+    run(table, clock, 1)
+    assert table.hand == 2
+
+
+def test_listening_cannot_hold_up_the_game_for_ever():
+    table, a, b, clock = finished_hand()
+    table.listening(a, True)
+    for _ in range(65):
+        table.view(a)  # their page is still open
+        run(table, clock, 1)
+    assert table.hand == 2
+
+
+def test_dealing_stops_when_everyone_has_closed_the_page():
+    table, a, b, clock = finished_hand()
+    run(table, clock, 200, step=60)  # nobody has looked at the table for a long time
+    assert table.hand == 1
+    table.view(a)                    # someone is back
+    run(table, clock, NEXT_HAND_SECONDS + 1)
+    assert table.hand == 2
+
+
+def test_nothing_deals_itself_to_one_player():
+    table, a, b, clock = finished_hand()
+    table.leave(b)
+    run(table, clock, 30)
+    assert table.hand == 1 and table.view(a)["deals_in"] is None
+
+
+def test_with_no_input_the_coach_goes_all_in_by_itself():
+    table, (a, b), clock = make("Ann", "Bob", advise=lambda *args, **kw: SHOVE)
+    table.help(a, True, 12)
+    deal(table, clock)
+    coach = table.view(a)["coach"]
+    assert coach["all_in"] and not coach["asks"] and coach["left"] <= 12
+    run(table, clock, 13)
+    assert table.players[0].all_in
+
+
+def test_an_all_in_can_still_be_overruled():
+    table, (a, b), clock = make("Ann", "Bob", advise=lambda *args, **kw: SHOVE)
+    table.help(a, True, 12)
+    deal(table, clock)
+    run(table, clock, 2)
+    table.act(a, "fold")
+    assert table.players[0].folded and not table.players[0].all_in
+
+
+def test_the_game_runs_for_hours_with_no_input_at_all():
+    clock = Clock()
+    table = Table(clock, random.Random(3))
+    table.auto = True
+    a = table.join("Friend")
+    table.help(a, True, 12)
+    for _ in range(5):
+        table.add_computer(a)
+    table.deal(a)
+    chips = []
+    while clock.now < 2 * 3600:
+        table.view(a)
+        run(table, clock, 1, step=.5)
+        if table.over and (not chips or chips[-1][0] != table.hand):
+            chips.append((table.hand, sum(p.chips for p in table.players)))
+    assert table.hand > 60
+    assert all(total % 5 == 0 and total >= 6000 for _, total in chips)
+
+
+# --- what the coach makes of everyone's betting
+
+
+def asked_with(table, player):
+    """What the coach is told when this player asks."""
+    told = {}
+
+    def advise(*args, **how):
+        told.update(how)
+        return CALL
+    table._advise = advise
+    table._ask(player)
+    return told["reads"]
+
+
+def test_betting_is_judged_player_by_player():
+    table, (a, b, c), clock = make("Ann", "Bob", "Cat")
+    deal(table, clock)
+    ann, bob, cat = table.players
+    table.act(a, "raise", 40)
+    table.act(b, "call")
+    (ann_start, _), (bob_start, _) = asked_with(table, cat)
+    assert ann_start > bob_start > 1
+    table.act(c, "raise", 120)
+    table.act(a, "raise", 400)
+    assert asked_with(table, bob)[0][0] > ann_start  # raising again says more
+
+
+def test_bets_after_the_flop_are_judged_by_size():
+    def flop_bet(amount):
+        table, (a, b), clock = make("Ann", "Bob")
+        deal(table, clock)
+        table.act(a, "call")
+        table.act(b, "check")
+        run(table, clock, 2)
+        table.act(b, "raise", amount) if amount else table.act(b, "check")
+        return asked_with(table, table.players[0])[0][1]
+    assert flop_bet(0) == 1 < flop_bet(10) < flop_bet(200)
+
+
+def test_someone_who_raises_all_the_time_is_believed_less():
+    def read(raises, calls):
+        table, (a, b), clock = make("Ann", "Bob")
+        deal(table, clock)
+        table.players[0].raises, table.players[0].choices = raises, raises + calls
+        table.act(a, "raise", 40)
+        return asked_with(table, table.players[1])[0][0]
+    assert read(1, 20) > read(5, 15) > read(15, 5)
+
+
+def test_judgement_never_depends_on_hidden_cards():
+    def advice(hole):
+        table, (a, b), clock = make("Ann", "Bob", advise=poker.advise)
+        deal(table, clock, ["7c 2d", hole][::-1])
+        table.act(a, "raise", 60)
+        table.players[1].hole = [card("Ah"), card("Js")]
+        return table._ask(table.players[1], rng=random.Random(4))
+    assert advice("As Ad") == advice("3c 4d")
+
+
+def test_reason_says_who_is_thought_to_be_strong():
+    table, (a, b), clock = make("Ann", "Bob", advise=poker.advise)
+    table.help(b, True, 10)
+    deal(table, clock)
+    table.act(a, "raise", 60)
+    table.tick()
+    assert "Ann" in table.view(b)["coach"]["why"]

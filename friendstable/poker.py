@@ -77,18 +77,66 @@ def describe(value):
             else f"a straight flush, {ONE[first]} high"][kind]()
 
 
-def equity(hole, board, opponents, tries, rng=random):
-    """How often this hand wins when the rest is dealt at random."""
+def start_score(a, b):
+    """How good two cards are to start with (Bill Chen's well-known points)."""
+    high, low = max(a % 13, b % 13), min(a % 13, b % 13)
+    points = {12: 10, 11: 8, 10: 7, 9: 6}.get(high, (high + 2) / 2)
+    if high == low:
+        return max(5, points * 2)
+    gap = high - low - 1
+    points -= (0, 1, 2, 4, 5)[min(gap, 4)]
+    if gap < 2 and high < 10:
+        points += 1
+    # The cards' own ranks settle ties.
+    return points + 2 * (a // 13 == b // 13) + high / 50 + low / 1000
+
+
+def _likely_hand(deck, board, read, rng):
+    """Two cards someone might hold, given how they've bet.
+
+    Someone who bets strongly is dealt several hands and keeps the best, which makes
+    good hands likelier without ruling out a bluff. `read` is how many hands to
+    choose from before the flop, and after it.
+    """
+    start, later = read
+    if start == later == 1:
+        return rng.sample(deck, 2)
+    best, best_value = None, None
+    for _ in range(later if board else 1):
+        dealt = rng.sample(deck, 2 * start)
+        hand = max((dealt[i:i + 2] for i in range(0, len(dealt), 2)),
+                   key=lambda pair: start_score(*pair))
+        value = evaluate(hand + board) if board and later > 1 else None
+        if best is None or value > best_value:
+            best, best_value = hand, value
+    return best
+
+
+def equity(hole, board, opponents, tries, rng=random, reads=None):
+    """How often this hand wins when the rest is dealt out many times.
+
+    `reads` has one (start, later) pair for each opponent, from how they've bet.
+    Without it, everyone's cards are taken as completely random.
+    """
     used = {*hole, *board}
     deck = [c for c in range(52) if c not in used]
     need = 5 - len(board)
     won = 0.0
     for _ in range(tries):
-        dealt = rng.sample(deck, need + 2 * opponents)
-        full = board + dealt[:need]
+        if reads:
+            left, others = deck, []
+            for read in reads:
+                hand = _likely_hand(left, board, read, rng)
+                others.append(hand)
+                left = [c for c in left if c not in hand]
+            full = board + rng.sample(left, need)
+        else:
+            dealt = rng.sample(deck, need + 2 * opponents)
+            full = board + dealt[:need]
+            others = [dealt[i:i + 2] for i in range(need, len(dealt), 2)]
         mine, ties = evaluate(hole + full), 1
-        for i in range(need, len(dealt), 2):
-            other = evaluate(dealt[i:i + 2] + full)
+        for hand in others:
+            other = evaluate(hand + full)
             if other > mine:
                 break
             ties += other == mine
@@ -101,14 +149,23 @@ def _fives(amount):
     return int(amount / 5 + .5) * 5
 
 
-def advise(hole, board, opponents, bet, chips, pot, current, least, tries=1500, rng=random):
+def advise(hole, board, opponents, bet, chips, pot, current, least, tries=1500, rng=random,
+           reads=None):
     """What the coach would do. `current` is the bet to match, `bet` what this player
-    has in already, and `least` the smallest raise. Amounts are totals for the street."""
-    chance, fair = equity(hole, board, opponents, tries, rng), 1 / (opponents + 1)
+    has in already, and `least` the smallest raise. Amounts are totals for the street.
+
+    Without `reads` this is exactly the practice table's coach. With them, it allows
+    for how people have bet and is readier to raise good hands.
+    """
+    chance = equity(hole, board, opponents, tries, rng, reads)
+    fair = 1 / (opponents + 1)
+    bet_from = raise_from = min(.6, fair * 1.7)
+    if not reads:
+        bet_from, raise_from = max(.5, fair * 1.7), max(.55, fair * 2)
     owe = min(current - bet, chips)
     price = owe / (pot + owe) if owe > 0 else 0
     facing = owe > 0 and current > (BIG_BLIND if not board else 0)
-    need = min(.95, price + (.04 if facing else 0)) if owe > 0 else 0
+    need = min(.95, price + (.04 if facing and not reads else 0)) if owe > 0 else 0
     most = bet + chips
 
     def allowed(amount):
@@ -116,11 +173,11 @@ def advise(hole, board, opponents, bet, chips, pot, current, least, tries=1500, 
 
     to = 0
     if owe <= 0:
-        if chance > max(.5, fair * 1.7):
+        if chance > bet_from:
             move, to = "raise", allowed(_fives(max(BIG_BLIND, pot * .6)))
         else:
             move = "check"
-    elif chance > need and chance > max(.55, fair * 2) and chips > owe:
+    elif chance > need and chance > raise_from and chips > owe:
         move, to = "raise", allowed(current + _fives((pot + owe) * .75))
     else:
         move = "call" if chance >= need else "fold"

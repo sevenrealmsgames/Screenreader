@@ -74,7 +74,7 @@ kbd{border:1px solid #3b6b52;border-radius:5px;padding:0 6px;background:#0a1d14}
    <div id="sizer"><input type="range" id="amount" step="5" aria-label="Raise to"></div>
    <p class="note">Keys: <kbd>F</kbd> fold, <kbd>C</kbd> check or call, <kbd>R</kbd> raise, <kbd>Space</kbd> do what the coach says, <kbd>W</kbd> wait, <kbd>H</kbd> hear it again.</p>
   </div>
-  <button id="deal" hidden>Deal the next hand</button>
+  <div class="row" id="dealRow" hidden><button id="deal">Deal the next hand</button><button id="auto" class="plain">Pause dealing</button></div>
   <p id="waiting" class="note"></p>
  </div>
 </section>
@@ -82,6 +82,8 @@ kbd{border:1px solid #3b6b52;border-radius:5px;padding:0 6px;background:#0a1d14}
  <section class="panel"><h2>What's happened</h2><ul id="log"></ul></section>
  <section class="panel"><h2>My seat</h2>
   <label class="tick"><input type="checkbox" id="sHelp"> Coach plays for me unless I choose</label>
+  <label class="tick"><input type="checkbox" id="sVary"> Change the wait each turn</label>
+  <label class="tick"><input type="checkbox" id="sAsk"> Ask me before going all in</label>
   <label>Coach waits <b id="waitText"></b> seconds <input type="range" id="wait" min="5" max="60" step="1"></label>
   <label class="tick"><input type="checkbox" id="sSpeak"> Read the game aloud</label>
   <label class="tick"><input type="checkbox" id="sBig"> Very big words</label>
@@ -100,14 +102,14 @@ kbd{border:1px solid #3b6b52;border-radius:5px;padding:0 6px;background:#0a1d14}
 const $=id=>document.getElementById(id),code=new URLSearchParams(location.search).get('code');
 const store={get(k,d){try{return JSON.parse(sessionStorage.getItem(k))??d}catch{return d}},set(k,v){try{sessionStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let seat=store.get('seat',null),view=null,heard=0,turnKey='',left=null,leftAt=0;
-const prefs={speak:false,big:false,buzz:false,wait:12,...store.get('prefs',{})};
+const prefs={speak:false,big:false,buzz:false,wait:12,vary:true,askAllIn:false,...store.get('prefs',{})};
 const canBuzz='vibrate' in navigator;
 
 async function post(what,data={}){
   try{
     const r=await fetch('/api/'+what,{method:'POST',headers:{'X-Table':'1',...(seat?{'X-Seat':seat}:{})},body:JSON.stringify(data)});
     const out=await r.json().catch(()=>({}));
-    show($('error'),!r.ok);if(!r.ok){$('error').textContent=out.error||'That did not work. Please try again.';if(what!=='reading')say($('error').textContent)}
+    show($('error'),!r.ok);if(!r.ok){$('error').textContent=out.error||'That did not work. Please try again.';if(!['reading','listening'].includes(what))say($('error').textContent)}
     return r.ok?out:null;
   }catch{show($('error'),true);$('error').textContent='The table is not answering. Is Screen Recognition still running?';return null}
 }
@@ -128,7 +130,7 @@ async function follow(){
 
 /* Reading aloud: the browser's voice, or this PC's own when it has none. */
 const noVoice=()=>!(window.speechSynthesis&&speechSynthesis.getVoices().length);
-let talking=Promise.resolve(),talk=0;
+let talking=Promise.resolve(),talk=0,toldHand=0;
 function hush(){talk++;talking=Promise.resolve();if(!noVoice())speechSynthesis.cancel();else if(view&&view.pc_voice)post('say',{text:'',stop:true})}
 function say(text){
   if(!prefs.speak||!text)return Promise.resolve();
@@ -149,6 +151,10 @@ function tell(){
     const news=heard?fresh:fresh.slice(-1);heard=fresh.at(-1).id;
     if(view.joined)for(const e of news)say(e.text.replace(/\$/g,''));
     if(!prefs.speak)$('live').textContent=news.map(e=>e.text).join(' ');
+    else if(view.joined&&view.over&&view.hand&&toldHand!==view.hand){
+      const hand=toldHand=view.hand;post('listening',{on:true});
+      say('').then(()=>talking).then(()=>{if(view.hand===hand&&view.over)post('listening',{on:false})});
+    }
   }
   const me=view.players.find(p=>p.me),ask=view.ask;
   if(!ask){turnKey='';return}
@@ -159,7 +165,7 @@ function tell(){
 }
 function sayTurn(){
   if(!view||!view.ask)return;const c=view.coach,key=turnKey;
-  const text=view.ask.words+(c?` ${coachLine(c)} ${c.why}${c.asks?'':` I'll do that in ${prefs.wait} seconds, unless you choose.`}`:'');
+  const text=view.ask.words+(c?` ${coachLine(c)} ${c.why}${c.asks?'':` I'll do that in ${c.wait} seconds, unless you choose.`}`:'');
   if(!prefs.speak){$('live').textContent=text;return}
   if(c&&!c.asks)post('reading');
   say(text).then(()=>{if(c&&!c.asks&&turnKey===key)post('reading',{done:true})});
@@ -194,8 +200,8 @@ function draw(){
   $('board').replaceChildren(...[0,1,2,3,4].map(i=>cardEl(v.board[i])));
   $('log').replaceChildren(...[...v.events].reverse().slice(0,40).map(e=>el('li','',e.short||e.text)));
   const a=v.ask,c=v.coach;
-  show($('moves'),!!a);show($('coach'),!!c);show($('deal'),v.over);
-  $('deal').textContent=v.hand?'Deal the next hand':'Start the game';$('deal').disabled=v.players.length<2;
+  show($('moves'),!!a);show($('coach'),!!c);show($('dealRow'),v.over);show($('auto'),!!v.hand);$('auto').textContent=v.auto?'Pause dealing':'Deal by itself';
+  dealText();$('deal').disabled=v.players.length<2;
   const who=v.players.find(p=>p.turn);
   $('waiting').textContent=v.over?(v.players.length<2?'Waiting for more players. Add a computer player to try it out.':''):a?'':who?`Waiting for ${who.name}.`:'Dealing…';
   if(a){
@@ -206,10 +212,13 @@ function draw(){
   }
   if(c){$('coach').className='panel '+c.move;$('coachWhy').textContent=c.why}
   $('sHelp').checked=me.helped;$('sSpeak').checked=prefs.speak;$('sBig').checked=prefs.big;$('sBuzz').checked=prefs.buzz;
-  $('wait').value=prefs.wait;$('waitText').textContent=prefs.wait;
+  $('sVary').checked=prefs.vary;$('sAsk').checked=prefs.askAllIn;$('wait').value=prefs.wait;waitText();
   show($('wifi'),!!v.wifi);$('wifiUrl').textContent=v.wifi||'';
   count();
 }
+function dealText(){const v=view,t=v.deals_in==null?null:Math.max(0,Math.ceil(v.deals_in-(performance.now()-leftAt)/1000));
+  $('deal').textContent=!v.hand?'Start the game':t==null||v.players.length<2?'Deal the next hand':`Next hand in ${t}… (deal now)`}
+function waitText(){$('waitText').textContent=($('sVary').checked?'3 to ':'')+$('wait').value}
 function raiseText(){const v=+$('amount').value,a=view.ask;$('raise').textContent=v>=a.most?`All in $${v}`:`${view.players.some(p=>p.bet)?'Raise to':'Bet'} $${v}`}
 function count(){
   const c=view&&view.coach,a=view&&view.ask,b=$('big');show(b,prefs.big&&view&&view.joined);
@@ -223,14 +232,14 @@ function count(){
     b.className=c?(c.all_in?'allin':c.move):'';b.replaceChildren(word,el('small','',[cards,view.board.length?'Table '+view.board.map(x=>(x[0]==='T'?'10':x[0])+SUIT[x[1]][0]).join(' '):'',a&&a.owe?`$${a.owe} to call`:'',tail].filter(Boolean).join('  ·  ')));
   }
 }
-setInterval(()=>{if(view&&view.coach)count()},250);
+setInterval(()=>{if(view&&view.coach)count();if(view&&view.joined&&view.over)dealText()},250);
 
 /* Doing things */
 function move(m,to){if(!view||!view.ask)return;hush();post('act',to?{move:m,to}:{move:m})}
 const doRaise=()=>{if(view&&view.ask&&view.ask.can_raise)move('raise',+$('amount').value)};
 const doGo=()=>{if(view&&view.coach){hush();post('go')}},doHold=()=>{if(view&&view.coach){hush();post('hold');say('Waiting for you.')}};
 $('fold').onclick=()=>move('fold');$('call').onclick=()=>move('call');$('raise').onclick=doRaise;$('amount').oninput=raiseText;
-$('go').onclick=doGo;$('hold').onclick=doHold;$('deal').onclick=()=>post('deal');
+$('go').onclick=doGo;$('hold').onclick=doHold;$('deal').onclick=()=>post('deal');$('auto').onclick=()=>post('auto',{on:!view.auto});
 $('computer').onclick=()=>post('computer');$('fewer').onclick=()=>post('fewer');
 $('leave').onclick=async()=>{hush();await post('leave');seat=null;store.set('seat',null);view={...view,version:''};location.reload()};
 addEventListener('keydown',e=>{
@@ -243,15 +252,18 @@ addEventListener('keydown',e=>{
 function pref(k,v){prefs[k]=v;store.set('prefs',prefs);if(k==='speak'&&!v)hush();if(view)draw();if(k==='speak'&&v)say('Reading aloud is on.')}
 $('sSpeak').onchange=e=>pref('speak',e.target.checked);$('sBig').onchange=e=>pref('big',e.target.checked);
 $('sBuzz').onchange=e=>{pref('buzz',e.target.checked);if(e.target.checked)navigator.vibrate(120)};
-$('sHelp').onchange=e=>post('help',{on:e.target.checked,wait:prefs.wait});
-$('wait').oninput=e=>{$('waitText').textContent=e.target.value};
-$('wait').onchange=e=>{pref('wait',+e.target.value);post('help',{on:$('sHelp').checked,wait:prefs.wait})};
+const tellHelp=on=>post('help',{on,wait:prefs.wait,vary:prefs.vary,ask_all_in:prefs.askAllIn});
+$('sHelp').onchange=e=>tellHelp(e.target.checked);
+$('sVary').onchange=e=>{pref('vary',e.target.checked);tellHelp($('sHelp').checked)};
+$('sAsk').onchange=e=>{pref('askAllIn',e.target.checked);tellHelp($('sHelp').checked)};
+$('wait').oninput=waitText;
+$('wait').onchange=e=>{pref('wait',+e.target.value);tellHelp($('sHelp').checked)};
 for(const id of ['jBuzzRow','sBuzzRow','buzzKey'])show($(id),canBuzz);
 $('joinForm').onsubmit=async e=>{
   e.preventDefault();Object.assign(prefs,{speak:$('jSpeak').checked,big:$('jBig').checked,buzz:$('jBuzz').checked});store.set('prefs',prefs);
   const got=await post('join',{name:$('name').value,code});if(!got)return;
   seat=got.seat;store.set('seat',seat);
-  await post('help',{on:$('jHelp').checked,wait:prefs.wait});
+  await tellHelp($('jHelp').checked);
   const r=await fetch('/api/state',{headers:{'X-Seat':seat}});view=await r.json();draw();tell();
 };
 try{speechSynthesis.getVoices()}catch{}
