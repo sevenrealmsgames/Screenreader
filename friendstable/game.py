@@ -63,7 +63,7 @@ class Table:
         self.version = 0
         self.hand, self.over = 0, True
         self.small, self.big = BLINDS[0]
-        self.level, self.level_hands, self.rising = 0, 0, True
+        self.level, self.level_hands, self.rising = 0, 0, False
         self._dealer = None
         self._event = 0
         self.auto = False     # whether hands deal themselves

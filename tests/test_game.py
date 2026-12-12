@@ -597,6 +597,7 @@ def play_out(table, clock):
 
 def test_blinds_go_up_every_ten_hands_and_everyone_is_told():
     table, (a, b), clock = make("Ann", "Bob")
+    table.raise_blinds(a, True)
     seen = []
     for _ in range(45):
         table.deal(a)
