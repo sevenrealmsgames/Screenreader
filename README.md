@@ -22,11 +22,13 @@ Closing the window while recording leaves it running in the tray.
 
 ## Good to know
 
-- Use the coach that **Open the coach** opens. It's a copy of your original page
-  with the hand log moved to the top, where it can always be read. Your original
-  page hasn't been changed, but its log can slip out of view.
-- Keep the coach's window wide enough that the log sits beside the table, and
-  don't minimise it.
+- **Open the coach** opens a copy of your original page, with the hand log moved
+  to the top and the hand reviews added.
+- Your original web page can be recorded too: share its window instead. Its log
+  sits lower down, so if the program can't see it, make the window bigger or zoom
+  the page out with Ctrl and −. Reviews still appear in the copy, not there.
+- Keep the window wide enough that the log sits beside the table, and don't
+  minimise it.
 - It records **finished** hands only, and never clicks or plays.
 - Anything it can't read is marked unclear, never guessed. Unclear hands are
   listed but not reviewed.
