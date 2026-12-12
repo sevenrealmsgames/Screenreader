@@ -46,11 +46,16 @@ label.tick{display:flex;gap:12px;align-items:center;min-height:48px;cursor:point
 #big small{display:block;font-size:clamp(20px,4vw,40px);font-weight:600;text-transform:none;line-height:1.3;margin-top:6px}
 #big.fold{background:#c62b1c;color:#fff}#big.call,#big.check{background:#86dbad;color:#06140c}#big.raise{background:#f2c14e;color:#1b1503}#big.allin{background:#fff;color:#000;outline:12px solid #c62b1c;outline-offset:-12px}
 #log{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto;color:var(--mute);font-size:16px}
+#hand{position:fixed;left:0;top:0;width:84px;height:84px;z-index:9;pointer-events:none;transition:transform .9s cubic-bezier(.3,.7,.3,1);filter:drop-shadow(0 4px 6px #000a)}
+#fold,#call,#raise{scroll-margin-bottom:80px}
+.aim{box-shadow:0 0 0 5px #fff,0 0 26px #fff9}.press{transform:scale(.95);filter:brightness(1.25)}
+@media(prefers-reduced-motion:reduce){#hand{transition:none}}
 kbd{border:1px solid #3b6b52;border-radius:5px;padding:0 6px;background:#0a1d14}
 </style>
 </head>
 <body>
 <div id="big" hidden aria-hidden="true"></div>
+<div id="hand" hidden aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M17 4a4 4 0 0 1 8 0v14l10 2.4a6 6 0 0 1 4.6 6.6l-1.5 11A7 7 0 0 1 31 44H20a7 7 0 0 1-5.4-2.6L5.6 30.2a3.6 3.6 0 0 1 5.2-5L17 30z" fill="#fff" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/></svg></div>
 <h1>Friends' table</h1>
 <main>
 <section class="stack">
@@ -87,6 +92,7 @@ kbd{border:1px solid #3b6b52;border-radius:5px;padding:0 6px;background:#0a1d14}
   <label class="tick"><input type="checkbox" id="sAsk"> Ask me before going all in</label>
   <label>Coach waits <b id="waitText"></b> seconds <input type="range" id="wait" min="5" max="60" step="1"></label>
   <label class="tick"><input type="checkbox" id="sSpeak"> Read the game aloud</label>
+  <label class="tick"><input type="checkbox" id="sHand"> Show a hand pressing the coach's button</label>
   <label class="tick"><input type="checkbox" id="sBig"> Very big words</label>
   <label class="tick" id="sBuzzRow"><input type="checkbox" id="sBuzz"> Buzz this phone</label>
   <p class="note" id="buzzKey">One buzz is fold, two is check or call, three is bet or raise, and one long buzz is all in.</p>
@@ -106,7 +112,7 @@ kbd{border:1px solid #3b6b52;border-radius:5px;padding:0 6px;background:#0a1d14}
 const $=id=>document.getElementById(id),code=new URLSearchParams(location.search).get('code');
 const store={get(k,d){try{return JSON.parse(sessionStorage.getItem(k))??d}catch{return d}},set(k,v){try{sessionStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let seat=store.get('seat',null),view=null,heard=0,turnKey='',left=null,leftAt=0;
-const prefs={speak:false,big:false,buzz:false,wait:12,vary:true,askAllIn:false,fun:false,...store.get('prefs',{})};
+const prefs={speak:false,big:false,buzz:false,wait:12,vary:true,askAllIn:false,fun:false,hand:true,...store.get('prefs',{})};
 const canBuzz='vibrate' in navigator;
 
 async function post(what,data={}){
@@ -217,7 +223,7 @@ function draw(){
     raiseText();
   }
   if(c){$('coach').className='panel '+c.move;$('coachWhy').textContent=c.why}
-  $('sHelp').checked=me.helped;$('sSpeak').checked=prefs.speak;$('sBig').checked=prefs.big;$('sBuzz').checked=prefs.buzz;
+  $('sHelp').checked=me.helped;$('sSpeak').checked=prefs.speak;$('sBig').checked=prefs.big;$('sHand').checked=prefs.hand;$('sBuzz').checked=prefs.buzz;
   $('sVary').checked=prefs.vary;$('sAsk').checked=prefs.askAllIn;$('sFun').checked=prefs.fun;$('wait').value=prefs.wait;waitText();
   show($('wifi'),!!v.wifi);$('wifiUrl').textContent=v.wifi||'';
   count();
@@ -226,7 +232,23 @@ function dealText(){const v=view,t=v.deals_in==null?null:Math.max(0,Math.ceil(v.
   $('deal').textContent=!v.hand?'Start the game':t==null||v.players.length<2?'Deal the next hand':`Next hand in ${t}… (deal now)`}
 function waitText(){$('waitText').textContent=($('sVary').checked?'3 to ':'')+$('wait').value}
 function raiseText(){const v=+$('amount').value,a=view.ask;$('raise').textContent=v>=a.most?`All in $${v}`:`${view.players.some(p=>p.bet)?'Raise to':'Bet'} $${v}`}
+/* A hand that points at what the coach will do, then presses it as time runs out. */
+function pointHand(){
+  const h=$('hand'),c=view&&view.joined&&view.ask&&view.coach;
+  for(const b of document.querySelectorAll('.aim'))b.classList.remove('aim','press');
+  if(!c||!prefs.hand){show(h,false);return}
+  const b=$(c.move==='fold'||c.move==='raise'?c.move:'call');
+  if(h.hidden){
+    h.style.transform=`translate(${innerWidth/2}px,${innerHeight+20}px)`;show(h,true);
+    b.scrollIntoView({block:'nearest'});h.getBoundingClientRect();
+  }
+  const r=b.getBoundingClientRect(),t=left==null||c.reading?null:left-(performance.now()-leftAt)/1000,press=t!=null&&t<1;
+  // The fingertip is 44% across the drawing, at its top.
+  h.style.transform=`translate(${r.left+r.width/2-37}px,${r.top+r.height*(press?.45:.72)}px)`;
+  b.classList.add('aim');if(press)b.classList.add('press');
+}
 function count(){
+  pointHand();
   const c=view&&view.coach,a=view&&view.ask,b=$('big');show(b,prefs.big&&view&&view.joined);
   const t=c&&left!=null?Math.max(0,Math.ceil(left-(performance.now()-leftAt)/1000)):null;
   const tail=!c?'':c.asks?'Needs your yes':t==null?'Waiting for you':c.reading?'Listen':`in ${t}`;
@@ -258,7 +280,7 @@ addEventListener('keydown',e=>{
   else if(k===' '&&!button&&(view.coach||view.over)){e.preventDefault();view.coach?doGo():post('deal')}
 });
 function pref(k,v){prefs[k]=v;store.set('prefs',prefs);if(k==='speak'&&!v)hush();if(view)draw();if(k==='speak'&&v)say('Reading aloud is on.')}
-$('sSpeak').onchange=e=>pref('speak',e.target.checked);$('sBig').onchange=e=>pref('big',e.target.checked);
+$('sSpeak').onchange=e=>pref('speak',e.target.checked);$('sHand').onchange=e=>pref('hand',e.target.checked);$('sBig').onchange=e=>pref('big',e.target.checked);
 $('sBuzz').onchange=e=>{pref('buzz',e.target.checked);if(e.target.checked)navigator.vibrate(120)};
 const tellHelp=on=>post('help',{on,wait:prefs.wait,vary:prefs.vary,ask_all_in:prefs.askAllIn,fun:prefs.fun});
 $('sHelp').onchange=e=>tellHelp(e.target.checked);
