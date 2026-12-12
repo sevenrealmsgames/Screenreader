@@ -36,7 +36,8 @@ def test_cards_and_dealer_hidden_by_folding_come_from_the_start_of_the_hand():
     def view(lines, dealer, cards):
         table = FinalTable(dealer, [], 15, {
             "You": Seat(1000, cards), "Rosa": Seat(995, None), "Dev": Seat(1005, None)})
-        return SimpleNamespace(log_lines=lambda: lines, read_table=lambda: table)
+        return SimpleNamespace(log_lines=lambda: lines, read_table=lambda: table,
+                               read_start=lambda places: (dealer, cards))
 
     hands = []
     watch = TableWatcher(SimpleNamespace(look=lambda shown: shown), hands.append)

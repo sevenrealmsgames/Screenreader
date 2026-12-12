@@ -45,14 +45,16 @@ class LatestPicture:
         self._sink = sink
         self._sample = None  # kept, so its address can't be reused by a new one
         self._image = None
+        self._lock = threading.Lock()  # the window and the recorder both ask
 
     def get(self):
-        sample = self._sink.get_property("last-sample")
-        if sample is not None and (
-                self._sample is None or hash(sample) != hash(self._sample)):
-            self._image = sample_to_image(sample)
-            self._sample = sample
-        return self._image
+        with self._lock:
+            sample = self._sink.get_property("last-sample")
+            if sample is not None and (
+                    self._sample is None or hash(sample) != hash(self._sample)):
+                self._image = sample_to_image(sample)
+                self._sample = sample
+            return self._image
 
 
 def _drop_empty_crop(sample):

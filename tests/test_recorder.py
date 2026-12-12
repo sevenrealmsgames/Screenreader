@@ -1,12 +1,16 @@
+import time
+
 from PIL import Image
 
-from screenrecognition.recorder import Recorder
+from screenrecognition.recorder import HandRecorder, take_picture
 from screenrecognition.store import CaptureStore
 
 
-class Screen:
-    """Stands in for a captured window: shows whatever picture we put on it."""
+def plain(colour, size=(64, 48)):
+    return Image.new("RGB", size, colour)
 
+
+class Screen:
     def __init__(self, picture=None):
         self.picture = picture
 
@@ -14,62 +18,63 @@ class Screen:
         return self.picture
 
 
-def plain(colour, size=(64, 48)):
-    return Image.new("RGB", size, colour)
+def test_picture_is_cut_to_the_box():
+    assert take_picture(Screen(plain("red")), (0, 0, .5, .5)).size == (32, 24)
+    assert take_picture(Screen(None), None) is None
+    assert take_picture(None, None) is None
 
 
-def test_capture_now_saves_the_picture_exactly(tmp_path):
-    rec = Recorder(CaptureStore(tmp_path), Screen(plain((1, 2, 3))))
-    path = rec.capture_now()
+def test_capture_is_saved_exactly(tmp_path):
+    path = CaptureStore(tmp_path).save(plain((1, 2, 3)))
     assert Image.open(path).getcolors() == [(64 * 48, (1, 2, 3))]
 
 
-def test_capture_now_saves_only_the_box(tmp_path):
-    rec = Recorder(CaptureStore(tmp_path), Screen(plain("red")))
-    rec.box = (0, 0, 0.5, 0.5)
-    assert Image.open(rec.capture_now()).size == (32, 24)
+def run(feed, seconds=.25):
+    hands, notes = [], []
+
+    class Watcher:
+        def __init__(self, on_hand):
+            self.on_hand = on_hand
+
+        def feed(self, picture):
+            return feed(self, picture)
+
+    recorder = HandRecorder(lambda: plain("red"), Watcher, hands.append, notes.append,
+                            every=.01)
+    recorder.start()
+    time.sleep(seconds)
+    recorder.stop()
+    return hands, notes
 
 
-def test_nothing_is_saved_before_the_first_picture_arrives(tmp_path):
-    rec = Recorder(CaptureStore(tmp_path), Screen(None))
-    assert rec.capture_now() is None
-    assert rec.watch() is None
-    assert list(tmp_path.iterdir()) == []
+def test_finished_hands_are_passed_on():
+    def feed(watcher, _picture):
+        watcher.on_hand({"hand_number": 1})
+        return True
+    hands, _ = run(feed)
+    assert hands[0] == {"hand_number": 1}
 
 
-def test_watching_saves_only_when_the_table_changes(tmp_path):
-    screen = Screen(plain("red"))
-    rec = Recorder(CaptureStore(tmp_path), screen)
-    assert rec.watch() is not None
-    assert rec.watch() is None
-    screen.picture = plain("blue")
-    assert rec.watch() is not None
-    assert len(list(tmp_path.glob("*.png"))) == 2
+def test_says_when_the_table_is_out_of_sight_and_when_it_is_back():
+    looks = iter([True, False, False, False, False, False, False, False, True])
+    _, notes = run(lambda *_: next(looks, True))
+    assert notes == ["seen", "lost", "seen"]
 
 
-def test_changes_outside_the_box_are_ignored(tmp_path):
-    screen = Screen(plain("red"))
-    rec = Recorder(CaptureStore(tmp_path), screen)
-    rec.box = (0, 0, 0.5, 0.5)
-    rec.watch()
-    other = plain("red")
-    other.paste("blue", (40, 30, 64, 48))
-    screen.picture = other
-    assert rec.watch() is None
+def test_one_bad_picture_does_not_stop_recording():
+    looks = iter([1, 0])
+
+    def feed(watcher, _picture):
+        if next(looks, 1) == 0:
+            raise ValueError("could not read")
+        return True
+    _, notes = run(feed)
+    assert notes[0] == "seen" and any("could not read" in n for n in notes)
 
 
-def test_two_captures_in_the_same_moment_are_both_kept(tmp_path):
-    rec = Recorder(CaptureStore(tmp_path), Screen(plain("red")))
-    assert rec.capture_now() != rec.capture_now()
-
-
-def test_old_automatic_pictures_go_but_hand_taken_ones_stay(tmp_path):
-    screen = Screen(plain("white"))
-    rec = Recorder(CaptureStore(tmp_path, keep_auto=3), screen)
-    mine = rec.capture_now()
-    autos = []
-    for colour in ("red", "blue", "lime", "black", "yellow"):
-        screen.picture = plain(colour)
-        autos.append(rec.watch())
-    assert mine.exists()
-    assert [p.exists() for p in autos] == [False, False, True, True, True]
+def test_stop_really_stops():
+    count = []
+    run(lambda *_: count.append(1) or True, .1)
+    before = len(count)
+    time.sleep(.1)
+    assert len(count) == before

@@ -113,6 +113,17 @@ h2{margin:0;font-size:24px;line-height:1.1}
 .vrow button{flex:1 1 140px}
 .log ul{list-style:none;margin:10px 0 0;padding:0;max-height:220px;overflow-y:auto;font-size:15px;display:grid;gap:4px}
 .log li{color:var(--mute)}.log li.hd{color:var(--ink);font-weight:600;margin-top:6px}
+/* The log stays put at the top so Screen Recognition can always see it. */
+.right .log{order:-1}
+.log ul{height:220px;align-content:start}
+.review ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.review .hand{width:100%;text-align:left;font-size:18px;min-height:44px;background:#0b2217;color:var(--ink);border:1px solid var(--line);display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between}
+.review .hand[aria-expanded=true]{border-color:var(--gold)}
+.review .look{color:var(--gold)}.review .fine{color:var(--green)}.review .dunno{color:var(--mute)}
+.review .steps{margin:8px 0 0;display:grid;gap:8px}
+.review .step{margin:0;padding:8px 12px;border-radius:10px;background:#0a1d14;border-left:4px solid var(--green);font-size:15px}
+.review .step.miss{border-left-color:var(--red)}
+.review .step b{display:block;font-size:16px}
 details summary{cursor:pointer;font-family:'Barlow Condensed',sans-serif;font-size:20px;font-weight:700;min-height:32px}
 details ol,details p{margin:10px 0 0;color:#d6e2da}
 details li{margin-bottom:3px}
@@ -179,6 +190,7 @@ details li{margin-bottom:3px}
 </div>
 </section>
 <section class="panel log"><h2>Hand log</h2><ul id="log"></ul></section>
+<section class="panel review" id="review" hidden><h2>Hands to review</h2><p class="hint" id="rvHint"></p><ul id="rvList"></ul></section>
 <details class="panel"><summary>How hands rank</summary>
 <ol>
 <li><b>Straight flush</b>: five in a row, same suit (9♥ 10♥ J♥ Q♥ K♥)</li>
@@ -285,7 +297,7 @@ function newHand(){
     Object.assign(p,{hole:[],folded:false,allIn:false,bet:0,total:0,last:'',shown:false,win:false});
   }
   const n=N(),su=S.setup;
-  S.dealer=su&&su.pos?(su.pos==='button'?0:su.pos==='small blind'?(n===2?0:n-1):(n===2?1:n-2)):(S.dealer+1)%n;
+  S.dealer=su&&su.dealer!=null?su.dealer:su&&su.pos?(su.pos==='button'?0:su.pos==='small blind'?(n===2?0:n-1):(n===2?1:n-2)):(S.dealer+1)%n;
   const fixed=su?[...(su.hole||[]),...su.board.filter(c=>c!=null)]:[];
   S.script=null;
   if(su&&su.acts&&su.acts.length){S.script={};su.acts.forEach(a=>(S.script[a.name]=S.script[a.name]||[]).push({...a}))}
@@ -419,21 +431,25 @@ function adviceWords(a){
 }
 
 function coach(){
-  const p=S.players[0],opp=S.players.filter((q,j)=>j&&!q.folded).length;
-  const e=equity(p.hole,S.board,opp,2500),fair=1/(opp+1);
-  const owe=Math.min(S.curBet-p.bet,p.chips),pot=potTotal(),po=owe>0?owe/(pot+owe):0;
-  const pre=S.street===0,facing=owe>0&&S.curBet>(pre?BB:0),need=owe>0?Math.min(.95,po+(facing?.04:0)):0;
-  const maxTo=p.bet+p.chips,minTo=Math.min(S.curBet+S.minR,maxTo),clamp=v=>Math.max(minTo,Math.min(maxTo,v));
+  const p=S.players[0];
+  return advise({hole:p.hole,board:S.board,street:S.street,opp:S.players.filter((q,j)=>j&&!q.folded).length,
+    bet:p.bet,chips:p.chips,pot:potTotal(),curBet:S.curBet,minR:S.minR});
+}
+function advise(p){
+  const opp=p.opp,e=equity(p.hole,p.board,opp,2500),fair=1/(opp+1);
+  const owe=Math.min(p.curBet-p.bet,p.chips),pot=p.pot,po=owe>0?owe/(pot+owe):0;
+  const pre=p.street===0,facing=owe>0&&p.curBet>(pre?BB:0),need=owe>0?Math.min(.95,po+(facing?.04:0)):0;
+  const maxTo=p.bet+p.chips,minTo=Math.min(p.curBet+p.minR,maxTo),clamp=v=>Math.max(minTo,Math.min(maxTo,v));
   let rec,size=0;
   if(owe<=0){if(e>Math.max(.5,fair*1.7)){rec='Bet';size=clamp(r5(Math.max(BB,pot*.6)))}else rec='Check'}
-  else if(e>need&&e>Math.max(.55,fair*2)&&p.chips>owe){rec='Raise';size=clamp(S.curBet+r5((pot+owe)*.75))}
+  else if(e>need&&e>Math.max(.55,fair*2)&&p.chips>owe){rec='Raise';size=clamp(p.curBet+r5((pot+owe)*.75))}
   else rec=e>=need?'Call':'Fold';
-  const why=[`Your hand: ${pre?holeName(p.hole):describe(ev(p.hole.concat(S.board)))}.`,
+  const why=[`Your hand: ${pre?holeName(p.hole):describe(ev(p.hole.concat(p.board)))}.`,
     `Against ${opp} opponent${opp>1?'s':''} still in, you win about ${pct(e)} of the time. An average hand would win ${pct(fair)}.`];
   if(pre){if(e/fair>1.5)why.push('This is a strong starting hand.');else if(e/fair<.9)why.push('Most hands like this should be folded before the flop unless it is cheap to see one.')}
   if(owe>0){why.push(`Calling costs $${owe} to win a pot of $${pot}, so you need to win at least ${pct(po)} of the time to break even.`);
     if(facing)why.push('Someone has bet, so their hand is probably better than random. The coach asks for a little extra.')}
-  if(S.street===1||S.street===2){const o=outs(p.hole,S.board),k=S.street===1?4:2;
+  if(p.street===1||p.street===2){const o=outs(p.hole,p.board),k=p.street===1?4:2;
     if(o)why.push(`${o} unseen card${o>1?'s':''} would improve your hand. Rule of ${k}: ${o} × ${k} ≈ ${Math.min(o*k,100)}% to hit one.`)}
   why.push({Fold:'Your chance is below what the call costs, so calling loses money over time.',Call:'Your chance beats the price of the call, so calling makes money over time.',
     Raise:'You are well ahead of an average hand. Raise so weaker hands pay more.',Bet:'You are probably ahead. Bet so weaker hands pay to stay in.',
@@ -614,6 +630,96 @@ document.addEventListener('keydown',e=>{
   if(S.over&&k==='n')newHand();
   else if(S.waitHuman){if(k==='f')human('fold');else if(k==='c')human('call');else if(k==='r'&&!$('bRaise').hidden)human('raise',+$('rAmt').value)}
 });
+
+/* Finished hands sent by Screen Recognition (see HANDS-FORMAT.md) */
+const RV={hands:[],open:null,done:new Map()};
+const cardNo=c=>'23456789TJQKA'.indexOf(c[0])+13*'shdc'.indexOf(c[1]);
+const money=n=>(n<0?'-$':'+$')+Math.abs(n).toLocaleString();
+function reviewHand(h){
+  const me=h.players.find(p=>p.hero);
+  if(h.unclear.length||!me||!me.cards)return {why:h.unclear.join(' ')||'Your cards are missing.'};
+  const st={},steps=[],hole=me.cards.map(cardNo),pot=()=>Object.values(st).reduce((a,p)=>a+p.total,0);
+  const put=(p,to)=>{const a=Math.max(0,Math.min(to-p.bet,p.chips));p.chips-=a;p.bet+=a;p.total+=a};
+  for(const p of h.players)st[p.name]={chips:p.start_stack,bet:0,total:0,folded:false};
+  for(const p of h.players){
+    if(h.everyone_posted)put(st[p.name],h.everyone_posted);
+    else if(p.position==='big blind')put(st[p.name],h.blinds.big);
+    else if(p.position==='small blind'||p.position==='button'&&h.players.length===2)put(st[p.name],h.blinds.small);
+  }
+  let curBet=h.blinds.big,minR=h.blinds.big;
+  h.streets.forEach((s,k)=>{
+    if(k){curBet=0;minR=h.blinds.big;for(const n in st)st[n].bet=0}
+    const board=h.board.slice(0,[0,3,4,5][k]).map(cardNo);
+    for(const a of s.actions){
+      const p=st[a.player];
+      if(a.player===me.name){
+        const ad=advise({hole,board,street:k,opp:Object.entries(st).filter(([n,q])=>n!==me.name&&!q.folded).length,bet:p.bet,chips:p.chips,pot:pot(),curBet,minR});
+        const did=a.action==='fold'?'Fold':a.action==='check'?'Check':a.action==='call'?'Call':ad.owe>0?'Raise':'Bet';
+        const free=did==='Fold'&&ad.owe<=0;
+        steps.push({street:STREET[k],board,did,to:a.to,ad,same:did===ad.rec&&!free,free});
+      }
+      if(a.action==='fold')p.folded=true;
+      else if(a.action==='call')put(p,a.to);
+      else if(a.to){const inc=a.to-curBet;put(p,a.to);if(a.to>curBet){if(inc>=minR)minR=inc;curBet=a.to}}
+    }
+  });
+  return {steps};
+}
+function reviewOf(h){if(!RV.done.has(h.id))RV.done.set(h.id,reviewHand(h));return RV.done.get(h.id)}
+function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e}
+function stepText(s){
+  const past={Fold:'folded',Check:'checked',Call:'called',Bet:'bet',Raise:'raised'}[s.did],size=s.to&&s.did!=='Check'?(s.did==='Raise'?' to $':' $')+s.to:'';
+  const head=`${s.street}${s.board.length?' '+s.board.map(ct).join(' '):''}: you ${past}${size}.`;
+  const say={Fold:'fold',Check:'check',Call:`call $${s.ad.owe}`,Bet:`bet about $${s.ad.size}`,Raise:`raise to about $${s.ad.size}`}[s.ad.rec];
+  const odds=`You win about ${pct(s.ad.e)} of the time${s.ad.owe>0?`, and needed ${pct(s.ad.need)} to call`:''}.`;
+  return [head,s.free?`Checking was free, so never fold here. ${odds}`:s.same?`That matches the coach. ${odds}`:`The coach would ${say}. ${odds} ${s.ad.why[s.ad.why.length-1]}`];
+}
+function playAgain(h){
+  const b=h.board.map(cardNo),acts=[];
+  for(const s of h.streets)for(const a of s.actions){
+    if(a.player==='You')continue;
+    const type=a.action==='bet'?'raise':a.action;
+    const label=type==='fold'?'folds':type==='check'?'checks':type==='call'?'calls':`${a.action==='bet'?'bets':'raises to'} $${a.to}`;
+    acts.push({name:a.player,type,amt:a.to||null,allin:false,label});
+  }
+  const me=h.players.find(p=>p.hero);
+  seatPlayers(h.players.length);
+  S.setup={hole:me.cards.map(cardNo),board:[0,1,2,3,4].map(k=>b[k]??null),repeat:false,skip:!!h.everyone_posted,acts,pos:null,
+    dealer:h.players.findIndex(p=>p.position==='button')};
+  newHand();$('smsg').className='smsg';
+  $('smsg').textContent=`Playing hand ${h.hand_number} again with the same cards. The others repeat their moves for as long as they fit.`;
+  $('tw').scrollIntoView({block:'center'});
+}
+function renderReview(){
+  const ul=$('rvList');ul.textContent='';
+  $('rvHint').textContent=RV.hands.length?'Pick a hand to see what the coach thinks of each decision.':'Finished hands show up here while Screen Recognition is recording.';
+  for(const h of RV.hands){
+    const r=reviewOf(h),me=h.players.find(p=>p.hero)||{},li=make('li'),open=RV.open===h.id,miss=r.steps?r.steps.filter(s=>!s.same).length:0;
+    const b=make('button','hand');b.type='button';b.setAttribute('aria-expanded',open);
+    const net=me.start_stack!=null&&me.end_stack!=null?' '+money(me.end_stack-me.start_stack):'';
+    b.append(make('span','',`Hand ${h.hand_number} · ${(me.cards||[]).map(c=>c?ct(cardNo(c)):'?').join(' ')}${net}`),
+      make('span',!r.steps?'dunno':miss?'look':'fine',!r.steps?'Unclear':miss?`${miss} to look at`:'All good'));
+    b.onclick=()=>{RV.open=open?null:h.id;renderReview()};li.append(b);
+    if(open){
+      const box=make('div','steps');
+      if(!r.steps)box.append(make('p','step miss','This hand could not be read fully, so it is not reviewed. '+r.why));
+      else{
+        if(!r.steps.length)box.append(make('p','step','You had no decisions in this hand.'));
+        for(const s of r.steps){const [head,text]=stepText(s),p=make('p','step'+(s.same?'':' miss'));p.append(make('b','',head),text);box.append(p)}
+        const again=make('button','ghost','Play this hand again');again.type='button';again.onclick=()=>playAgain(h);box.append(again);
+      }
+      li.append(box);
+    }
+    ul.append(li);
+  }
+}
+async function fetchHands(){
+  try{
+    const got=await(await fetch('hands.json',{cache:'no-store'})).json();
+    if(JSON.stringify(got.map(h=>h.id))!==JSON.stringify(RV.hands.map(h=>h.id))){RV.hands=got;renderReview()}
+  }catch(e){}
+}
+if(location.hostname==='127.0.0.1'){$('review').hidden=false;renderReview();fetchHands();setInterval(fetchHands,3000)}
 
 function start(d){
   d=d||{};

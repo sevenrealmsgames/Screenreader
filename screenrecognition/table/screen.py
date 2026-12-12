@@ -172,7 +172,16 @@ class View:
         seats = {name: Seat(self._chips(texts, at), cards.get(name))
                  for name, at in names.items()}
         return FinalTable(dealer=self._dealer(area, names), board=cards.get("board", []),
-                          pot=_whole_number(pot[1]) if pot else None, seats=seats)
+                          pot=_whole_number(pot[1]) if pot else None, seats=seats,
+                          places={"size": area.shape, "names": names})
+
+    def read_start(self, places):
+        """Just the dealer and your cards, from names found in a later look."""
+        area = self._felt()
+        if area.shape != places.get("size"):
+            return None, None
+        names = places["names"]
+        return self._dealer(area, names), self._cards(area, names).get("You")
 
     def _felt(self):
         log_x = self._log[0]

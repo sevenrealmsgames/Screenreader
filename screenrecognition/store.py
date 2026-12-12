@@ -5,17 +5,11 @@ from pathlib import Path
 
 
 class CaptureStore:
-    def __init__(self, folder, keep_auto=300):
+    def __init__(self, folder):
         self.folder = Path(folder)
-        self._keep_auto = keep_auto
 
-    def save(self, image, auto=False):
+    def save(self, image):
         self.folder.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y-%m-%d %H-%M-%S-%f")
-        kind = "auto" if auto else "manual"
-        path = self.folder / f"{stamp} {kind}.png"
+        path = self.folder / f"{datetime.now():%Y-%m-%d %H-%M-%S-%f}.png"
         image.save(path, compress_level=1)  # quick to write, still exact
-        if auto:
-            for old in sorted(self.folder.glob("* auto.png"))[: -self._keep_auto]:
-                old.unlink()
         return path

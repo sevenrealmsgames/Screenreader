@@ -40,8 +40,8 @@ class TableWatcher:
             # A seat that folds turns see-through, so use the start of the hand.
             hand, first = self._first
             if hand == events[0]:
-                early = first.read_table()
-                table.dealer = table.dealer or early.dealer
-                if you and not you.cards and "You" in early.seats:
-                    you.cards = early.seats["You"].cards
+                dealer, cards = first.read_start(table.places)
+                table.dealer = table.dealer or dealer
+                if you and not you.cards:
+                    you.cards = cards
         self._on_hand(build_hand(events, table, gap))

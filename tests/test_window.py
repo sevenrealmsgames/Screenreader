@@ -1,12 +1,39 @@
+import time
+
 import pytest
 from PIL import Image
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from screenrecognition.handstore import HandStore
 from screenrecognition.settings import Settings
 from screenrecognition.store import CaptureStore
 from screenrecognition.window import MainWindow
+from tests.test_handstore import hand
+
+
+class Watcher:
+    """Stands in for the table reader: blue means a hand just finished."""
+
+    def __init__(self, on_hand):
+        self.on_hand, self.before = on_hand, None
+
+    def feed(self, picture):
+        colour = picture.getpixel((0, 0))
+        if colour == (0, 0, 255) != self.before:
+            self.on_hand(hand())
+        self.before = colour
+        return colour != (0, 0, 0)
+
+
+def wait_for(check):
+    for _ in range(300):
+        QApplication.processEvents()
+        if check():
+            return True
+        time.sleep(.01)
+    return False
 
 
 class SharedScreen:
@@ -31,7 +58,7 @@ def app():
 
 @pytest.fixture
 def setup(app, tmp_path):
-    shared = []
+    shared, windows = [], []
 
     def open_source(*args):
         shared.append(SharedScreen(*args))
@@ -39,12 +66,16 @@ def setup(app, tmp_path):
 
     def start():
         window = MainWindow(Settings(tmp_path / "settings.json"),
-                            CaptureStore(tmp_path / "pictures"), open_source)
+                            CaptureStore(tmp_path / "pictures"), open_source,
+                            HandStore(tmp_path / "hands"), "http://127.0.0.1:1/", Watcher)
         window.resize(900, 700)
         window.show()
+        windows.append(window)
         return window
 
-    return start, shared, tmp_path / "pictures"
+    yield start, shared, tmp_path / "pictures"
+    for window in windows:
+        window.close()
 
 
 def share(window, shared, colour="red", token="t1"):
@@ -59,14 +90,14 @@ def saved(folder):
     return sorted(folder.glob("*.png")) if folder.exists() else []
 
 
-def test_capture_and_watch_wait_until_something_is_shared(setup):
+def test_capture_and_record_wait_until_something_is_shared(setup):
     start, shared, _ = setup
     window = start()
     assert not window.capture_button.isEnabled()
-    assert not window.watch_button.isEnabled()
+    assert not window.record_button.isEnabled()
     share(window, shared)
     assert window.capture_button.isEnabled()
-    assert window.watch_button.isEnabled()
+    assert window.record_button.isEnabled()
 
 
 def test_capture_now_saves_a_picture_and_says_so(setup):
@@ -95,9 +126,9 @@ def test_dragging_a_box_limits_what_is_saved_and_is_remembered(setup):
 
     window.close()
     again = start()
-    assert again.recorder.box == window.recorder.box is not None
+    assert again.box == window.box is not None
     again.clear_box_button.click()
-    assert start().recorder.box is None
+    assert start().box is None
 
 
 def test_a_stray_click_does_not_make_a_tiny_box(setup):
@@ -107,36 +138,42 @@ def test_a_stray_click_does_not_make_a_tiny_box(setup):
     window.box_button.click()
     QTest.mouseClick(window.preview, Qt.LeftButton,
                      pos=window.preview.picture_area().center().toPoint())
-    assert window.recorder.box is None
+    assert window.box is None
 
 
-def test_watching_saves_changes_until_stopped(setup):
-    start, shared, folder = setup
-    window = start()
-    share(window, shared)
-    window.watch_button.click()
-    window.refresh()
-    window.refresh()
-    assert len(saved(folder)) == 1
-    shared[-1].picture = Image.new("RGB", (400, 200), "blue")
-    window.refresh()
-    assert len(saved(folder)) == 2
-    window.watch_button.click()
-    shared[-1].picture = Image.new("RGB", (400, 200), "lime")
-    window.refresh()
-    assert len(saved(folder)) == 2
-
-
-def test_when_sharing_stops_it_says_why_and_stops_watching(setup):
+def test_recording_saves_finished_hands_and_shows_the_last_one(setup, tmp_path):
     start, shared, _ = setup
     window = start()
     share(window, shared)
-    window.watch_button.click()
+    window.record_button.click()
+    assert window.record_button.text() == "Stop recording"
+    assert wait_for(lambda: "Recording" in window.status.text())
+    assert not (tmp_path / "hands").exists()
+    shared[-1].picture = Image.new("RGB", (400, 200), "blue")
+    assert wait_for(lambda: "Hand 7: A♥ Q♦, up $205" in window.last_hand.text())
+    assert len(list((tmp_path / "hands").glob("*.json"))) == 1
+    window.record_button.click()
+    assert window.record_button.text() == "Record hands"
+
+
+def test_recording_says_when_it_cannot_see_the_table(setup):
+    start, shared, _ = setup
+    window = start()
+    share(window, shared, colour="black")
+    window.record_button.click()
+    assert wait_for(lambda: "Can't see the coach's Hand log" in window.status.text())
+
+
+def test_when_sharing_stops_it_says_why_and_stops_recording(setup):
+    start, shared, _ = setup
+    window = start()
+    share(window, shared)
+    window.record_button.click()
     shared[-1].on_stopped("Sharing was stopped.")
     QApplication.processEvents()
     assert window.status.text() == "Sharing was stopped."
-    assert not window.watch_button.isEnabled()
-    assert not window.watch_button.isChecked()
+    assert not window.record_button.isEnabled()
+    assert not window.record_button.isChecked()
 
 
 def test_last_choice_can_be_reused_after_a_restart(setup):

@@ -18,7 +18,7 @@ FONTS = [p for p in (
 
 @pytest.mark.parametrize("font", FONTS)
 @pytest.mark.parametrize("width", [31, 56, 116])
-@pytest.mark.parametrize("letter,symbol", zip("shdc", "♠♥♦♣"))
+@pytest.mark.parametrize("letter,symbol", list(zip("shdc", "♠♥♦♣")))
 def test_suits(font, width, letter, symbol):
     card = Image.new("RGB", (width, round(width * 1.4)), (251, 248, 241))
     ink = (200, 16, 46) if letter in "hd" else (22, 24, 26)

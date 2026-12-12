@@ -5,6 +5,8 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from .capture import open_source
+from .coachlink import CoachLink
+from .handstore import HandStore
 from .settings import Settings
 from .store import CaptureStore
 from .window import MainWindow
@@ -13,13 +15,25 @@ HERE = Path(__file__).resolve().parent
 DATA = HERE.parent / "data"
 
 
+def make_watcher(on_hand):
+    # Loading the text reader takes a moment, so it waits until it's needed.
+    from .table.screen import CoachScreen
+    from .table.watcher import TableWatcher
+    screen = CoachScreen()
+    screen.reader()
+    return TableWatcher(screen, on_hand)
+
+
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Screen Recognition")
     app.setDesktopFileName("screen-recognition")
     app.setWindowIcon(QIcon(str(HERE / "icon.svg")))
-    window = MainWindow(Settings(DATA / "settings.json"),
-                        CaptureStore(DATA / "pictures"), open_source)
+    hands = HandStore(DATA / "hands")
+    coach = CoachLink(HERE.parent / "coach" / "index.html", hands)
+    coach.start()
+    window = MainWindow(Settings(DATA / "settings.json"), CaptureStore(DATA / "pictures"),
+                        open_source, hands, coach.url, make_watcher)
     window.resize(1100, 800)
     window.show()
     return app.exec()
