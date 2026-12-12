@@ -1,2 +1,6 @@
 PySide6-Essentials>=6.10
 Pillow>=11
+numpy>=2
+# Offline text reader. Its models come inside the package.
+rapidocr>=3.10
+onnxruntime>=1.24
