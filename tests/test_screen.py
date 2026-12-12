@@ -77,3 +77,14 @@ def test_a_closer_look_finds_chips_the_first_look_missed(screen):
     for name in ("You", "Rosa", "Mika", "Lou"):
         x, y, h = next((x + w / 2, y + h / 2, h) for text, x, y, w, h in texts if text == name)
         assert view._look_closer(area, (x, y, h)) == (5 if name == "Lou" else 0)
+
+
+def test_the_real_table_is_used_when_a_small_preview_is_also_in_sight():
+    real = picture("six-players-showdown.png")
+    older = picture("broke-players.png")
+    desktop = Image.new("RGB", (2400, 1100), (40, 40, 40))
+    desktop.paste(older.resize((older.width * 55 // 100, older.height * 55 // 100)), (20, 100))
+    desktop.paste(real, (880, 120))
+    view = CoachScreen().look(desktop)
+    assert parse_lines(view.log_lines())[0] == ("win", "Mika", 100, "a pair of fives")
+    assert view.read_table().board == ["Qs", "3s", "4h", "6c", "5d"]

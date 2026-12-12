@@ -33,6 +33,9 @@ class Preview(QWidget):
                 QImage(data, w, h, w * 3, QImage.Format_RGB888))
         self.update()
 
+    def has_picture(self):
+        return self._pixmap is not None
+
     def show_box(self, box):
         self._box = box
         self.update()

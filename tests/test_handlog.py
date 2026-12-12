@@ -71,3 +71,17 @@ def test_end_of_the_last_hand_is_kept_when_the_next_is_dealt_at_once():
     assert log.events == [("hand", 5)]
     assert log.previous == [("hand", 4), ("fold", "You"), ("fold", "Rosa"),
                             ("win", "Dev", 15, None)]
+
+
+def test_an_older_look_at_the_log_changes_nothing():
+    # A preview running behind, or the panel being scrolled, shows older lines.
+    said = ["Hand 1", "Mika raises to $30.", "You fold.", "Rosa folds.", "Dev calls $30.",
+            "Flop: x", "Dev checks.", "Mika bets $40.", "Dev calls $40.", "Turn: x", "Dev checks."]
+    log = HandLog()
+    log.see(list(reversed(said[:8])))
+    log.see(list(reversed(said[3:])))
+    log.see(list(reversed(said[4:10])))
+    log.see(list(reversed(said[6:10])))
+    assert log.events == parse_lines(said) and not log.gap
+    log.see(["Mika checks.", "Dev checks.", "Turn: x", "Dev calls $40."])
+    assert log.events == parse_lines(said + ["Mika checks."]) and not log.gap

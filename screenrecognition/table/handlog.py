@@ -90,6 +90,11 @@ def _overlap(old, new):
     return 0
 
 
+def _inside(part, whole):
+    size = len(part)
+    return any(whole[i:i + size] == part for i in range(len(whole) - size + 1))
+
+
 class HandLog:
     def __init__(self):
         self.events = []
@@ -125,6 +130,12 @@ class HandLog:
         if seen[:1] == self.events[:1] and len(seen) >= len(self.events):
             self.events = seen
             return
+        # An older look at the panel adds nothing. Moves repeat from street to street,
+        # so only trust this when there's enough to tell them apart.
+        for part in (seen, seen[1:]):
+            if (len(part) >= 4 or any(e[0] == "street" for e in part)) and _inside(
+                    part, self.events):
+                return
         # The oldest line may be cut off by the panel's edge, so also try without it.
         for part in (seen, seen[1:]):
             size = _overlap(self.events, part)

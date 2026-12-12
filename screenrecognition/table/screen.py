@@ -93,8 +93,9 @@ class CoachScreen:
         return View(self, picture, panels, log) if log else None
 
     def _find_log(self, picture, panels):
+        # Biggest first: a preview of the table may also be on the screen.
         tops = {}
-        for panel in panels:
+        for panel in sorted(panels, key=lambda p: p[2] * p[3], reverse=True):
             lines = _lines_of_text(picture, panel)
             if lines:
                 tops[panel] = lines[0]

@@ -159,6 +159,19 @@ def test_recording_saves_finished_hands_and_shows_the_last_one(setup, tmp_path):
     assert window.record_button.text() == "Record hands"
 
 
+def test_preview_is_off_while_recording_so_it_cannot_be_read_by_mistake(setup):
+    start, shared, _ = setup
+    window = start()
+    share(window, shared)
+    assert window.preview.has_picture()
+    window.record_button.click()
+    window.refresh()
+    assert not window.preview.has_picture()
+    window.record_button.click()
+    window.refresh()
+    assert window.preview.has_picture()
+
+
 def test_recording_says_when_it_cannot_see_the_table(setup):
     start, shared, _ = setup
     window = start()

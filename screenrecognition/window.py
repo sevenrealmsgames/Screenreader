@@ -10,6 +10,8 @@ from .handstore import summary
 from .recorder import HandRecorder, take_picture
 
 LOOK_EVERY_MS = 500
+START_HERE = ("Press “Open the coach”, then “Choose window or screen…” "
+              "and pick the coach's window.")
 
 
 class MainWindow(QMainWindow):
@@ -45,8 +47,7 @@ class MainWindow(QMainWindow):
         self.coach_button = QPushButton("Open the coach")
         self.folder_button = QPushButton("Open hands folder")
         self.preview = Preview()
-        self.preview.message = ("Press “Open the coach”, then “Choose window or screen…” "
-                                "and pick the coach's window.")
+        self.preview.message = START_HERE
         self.preview.show_box(self.box)
         self.status = QLabel("Nothing shared yet.")
         self.status.setWordWrap(True)
@@ -188,13 +189,17 @@ class MainWindow(QMainWindow):
     # --- recording
 
     def refresh(self):
-        if self._source and self.isVisible() and not self.isMinimized():
+        # When the whole screen is shared, a preview would be in the picture too,
+        # running slightly behind, and could be read instead of the real table.
+        if self._source and self.isVisible() and not self.isMinimized() and not self._recorder:
             self.preview.show_picture(self._source.latest())
 
     def _recording_changed(self, on):
         self.record_button.setText("Stop recording" if on else "Record hands")
         if on:
             self.status.setText("Getting ready to read the table…")
+            self.preview.message = "Recording. The picture comes back when you stop."
+            self.preview.show_picture(None)
             self._recorder = HandRecorder(
                 lambda: take_picture(self._source, self.box), self._make_watcher,
                 self._save_hand, self._recorder_said.emit)
@@ -204,6 +209,7 @@ class MainWindow(QMainWindow):
             self._recorder.stop()
             self._recorder = None
             self.status.setText("Stopped recording.")
+            self.preview.message = START_HERE
 
     def _recorder_note(self, note):
         if not self._recorder:
