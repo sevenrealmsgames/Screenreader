@@ -62,3 +62,18 @@ def test_dealer_button_is_found_at_any_size(size):
     draw.rectangle((100, 100, 100 + size, 100 + size), fill="white")  # not round
     names = {"Rosa": (400, 210, size), "Dev": (120, 120, size), "Mika": (780, 210, size)}
     assert View._dealer(np.asarray(felt), names) == "Rosa"
+
+
+def test_tiny_amounts_are_read_when_players_are_broke(screen):
+    seats = screen.look(picture("broke-players.png")).read_table().seats
+    assert {name: seats[name].chips for name in ("You", "Rosa", "Mika", "Lou")} == {
+        "You": 0, "Rosa": 0, "Mika": 0, "Lou": 5}
+
+
+def test_a_closer_look_finds_chips_the_first_look_missed(screen):
+    view = screen.look(picture("broke-players.png"))
+    area = view._felt()
+    texts = screen.table_reader().find(area)
+    for name in ("You", "Rosa", "Mika", "Lou"):
+        x, y, h = next((x + w / 2, y + h / 2, h) for text, x, y, w, h in texts if text == name)
+        assert view._look_closer(area, (x, y, h)) == (5 if name == "Lou" else 0)

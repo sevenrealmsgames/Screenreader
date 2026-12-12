@@ -139,7 +139,7 @@ def test_a_hand_whose_end_was_never_seen_is_saved_as_unclear():
     watch.feed((["Hand 3"] + OVER, 990))
     watch.feed((["Hand 3"] + OVER, 990))
     assert [h["hand_number"] for h in hands] == [2]
-    assert any("too quickly" in note for note in hands[0]["unclear"])
+    assert any("finished table" in note for note in hands[0]["unclear"])
     you = hands[0]["players"][0]
     assert you["cards"] == ["2h", "7c"] and you["end_stack"] is None
 
@@ -158,3 +158,19 @@ def test_covering_the_table_for_a_moment_is_harmless():
     watch.feed((OVER, 1000))
     watch.feed((OVER, 1000))
     assert len(hands) == 1
+
+
+def test_a_hand_already_saved_with_a_gap_is_not_saved_again():
+    watch, _, hands = watcher()
+    watch.feed((["Hand 2"], 1000))
+    for _ in range(2):  # the middle of the hand was never in view
+        watch.feed((OVER[:1], 1000))
+    watch.feed((["Hand 3"] + OVER, 990))
+    assert len(hands) == 1
+
+
+def test_reloading_the_page_starts_again_at_the_same_number():
+    watch, _, hands = watcher()
+    for lines in (["Hand 2"], OVER, OVER, ["Hand 2"], OVER[1:], OVER, OVER, OVER):
+        watch.feed((lines, 1000))
+    assert len(hands) == 2

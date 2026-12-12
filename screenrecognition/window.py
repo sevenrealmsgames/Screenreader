@@ -210,8 +210,8 @@ class MainWindow(QMainWindow):
             return  # said just before recording stopped
         self.status.setText({
             "seen": "Recording. Each hand is saved and sent to the coach when it ends.",
-            "lost": "Can't see the coach's Hand log. Keep it in view, and make the coach's "
-                    "window wider if the log isn't beside the table.",
+            "lost": "Can't see the coach's Hand log. Make the coach's window bigger, or zoom "
+                    "its page out with Ctrl and −, until the log and table both show.",
         }.get(note, note))
 
     def _save_hand(self, hand):

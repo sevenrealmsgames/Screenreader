@@ -19,7 +19,7 @@ class TableWatcher:
         self._starts = []      # views from before you folded: the first two and the latest
         self._hand = None      # the event that started the hand being followed
         self._ended = None     # (view, events, gap, starts) of a hand that just finished
-        self._reported = None  # events of the last hand reported
+        self._reported = None  # the event that started the last hand reported
 
     def feed(self, image):
         """Take in a picture. Returns False if the coach's hand log isn't in it."""
@@ -35,15 +35,18 @@ class TableWatcher:
             self._hand_over(view if same else self._ended[0])
         if events and events[0] != self._hand:
             missed = self._log.previous
-            if (missed and missed != self._reported and missed[0] == self._hand
+            if (missed and missed[0] != self._reported and missed[0] == self._hand
                     and missed[0][0] == "hand" and missed[-1][0] == "win"):
                 self._ended = None, missed, False, self._starts
                 self._hand_over(None)
             self._hand, self._starts = events[0], []
+        if events and events[-1][0] != "win" and events[0] == self._reported:
+            self._reported = None  # the page was reloaded, so this is a new hand
+            self._starts = []
         if ("fold", "You") not in events or not self._starts:
             self._starts = [*self._starts[:2], view]
         if (events and events[0][0] == "hand" and events[-1][0] == "win"
-                and events != self._reported):
+                and events[0] != self._reported):
             self._ended = view, events, self._log.gap, self._starts
         return True
 
@@ -56,7 +59,7 @@ class TableWatcher:
 
     def _hand_over(self, view):
         _, events, gap, starts = self._ended
-        self._ended, self._reported = None, events
+        self._ended, self._reported = None, events[0]
         if self._executor:
             self._executor.submit(self._report, view, events, gap, starts)
         else:
@@ -80,7 +83,7 @@ class TableWatcher:
             logging.exception("Could not read the finished table")
         hand = build_hand(events, table, gap)
         if not view:
-            hand["unclear"].insert(0, "The next hand was dealt too quickly to read this one.")
+            hand["unclear"].insert(0, "The finished table was never in view.")
         self._on_hand(hand)
 
     @staticmethod

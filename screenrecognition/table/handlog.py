@@ -109,7 +109,11 @@ class HandLog:
         if heads:
             # The start of the hand is in view, so this is all of it so far.
             older, seen = seen[:heads[-1]], seen[heads[-1]:]
-            if self.events[:1] != seen[:1]:
+            # The log only grows, so a finished hand that's unfinished again means
+            # the page was reloaded and is counting from the start.
+            reloaded = (self.events[-1:] and self.events[-1][0] == "win"
+                        and seen[-1][0] != "win")
+            if self.events[:1] != seen[:1] or reloaded:
                 self._add(older[heads[-2]:] if len(heads) > 1 else older)
                 self.previous, self.events, self.gap = self.events, seen, False
             elif self.gap or len(seen) >= len(self.events):

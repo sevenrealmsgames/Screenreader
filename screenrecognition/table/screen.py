@@ -177,8 +177,12 @@ class View:
         pot = next((found for text, *_ in texts
                     if (found := re.match(r"\W*Pot\s*[$S]?\s*([\d,.]+)", text))), None)
         cards = self._cards(area, names)
-        seats = {name: Seat(self._chips(texts, at), cards.get(name))
-                 for name, at in names.items()}
+        seats = {}
+        for name, at in names.items():
+            chips = self._chips(texts, at)
+            if chips is None:
+                chips = self._look_closer(area, at)
+            seats[name] = Seat(chips, cards.get(name))
         return FinalTable(dealer=self._dealer(area, names), board=cards.get("board", []),
                           pot=_whole_number(pot[1]) if pot else None, seats=seats)
 
@@ -199,6 +203,25 @@ class View:
                  and re.fullmatch(r"\W*[$S]?\s*\d[\d,.]*\W*", text)
                  and ("$" in text or "S" in text or len(re.sub(r"\D", "", text)) > 2)]
         return _whole_number(min(below)[1]) if below else None
+
+    def _look_closer(self, area, seat):
+        """Finding text can miss something as small as "$0", so read each line
+        under the name directly."""
+        x, y, size = seat
+        left, top = max(0, round(x - size * 1.6)), round(y + size * .6)
+        strip = area[top:round(y + size * 8), left:round(x + size * 1.6)]
+        light = strip.max(2)
+        bright = light > max(90, np.percentile(light, 50) + 40)
+        lines = []
+        for start, end in _runs(bright.any(1)):
+            across = np.flatnonzero(bright[start:end].any(0))
+            if size * .35 < end - start < size * 1.3:
+                lines.append(_padded(strip, (int(across[0]), int(start),
+                                             int(across[-1] - across[0] + 1), int(end - start))))
+        for text in self._screen.table_reader().lines(lines):
+            if found := re.fullmatch(r"\W*[$S]\s*([\dO][\dO,.]*)\W*", text):
+                return _whole_number(found[1].replace("O", "0"))
+        return None
 
     @staticmethod
     def _dealer(area, names):
