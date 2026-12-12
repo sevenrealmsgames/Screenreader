@@ -30,6 +30,19 @@ class Watcher:
         pass
 
 
+class Friends:
+    """Stands in for the friends' table."""
+
+    url, wifi_url, offline = "http://127.0.0.1:2/", None, False
+
+    def open_wifi(self):
+        self.wifi_url = None if self.offline else "http://192.168.1.5:47825/?code=abc234"
+        return self.wifi_url
+
+    def close_wifi(self):
+        self.wifi_url = None
+
+
 def wait_for(check):
     for _ in range(300):
         QApplication.processEvents()
@@ -70,7 +83,8 @@ def setup(app, tmp_path):
     def start():
         window = MainWindow(Settings(tmp_path / "settings.json"),
                             CaptureStore(tmp_path / "pictures"), open_source,
-                            HandStore(tmp_path / "hands"), "http://127.0.0.1:1/", Watcher)
+                            HandStore(tmp_path / "hands"), "http://127.0.0.1:1/", Watcher,
+                            Friends())
         window.resize(900, 700)
         window.show()
         windows.append(window)
@@ -259,3 +273,22 @@ def test_tray_menu_follows_the_record_button(setup):
     assert window.record_button.isChecked()
     window.record_button.click()
     assert not window.record_action.isChecked()
+
+
+def test_wifi_is_closed_until_asked_and_the_link_is_shown(setup):
+    start, *_ = setup
+    window = start()
+    assert window.friends.wifi_url is None and not window.wifi_button.isChecked()
+    window.wifi_button.click()
+    assert window.friends.wifi_url in window.status.text()
+    assert QApplication.clipboard().text() == window.friends.wifi_url
+    window.wifi_button.click()
+    assert window.friends.wifi_url is None
+
+
+def test_wifi_button_explains_when_there_is_no_network(setup):
+    start, *_ = setup
+    window = start()
+    window.friends.offline = True
+    window.wifi_button.click()
+    assert not window.wifi_button.isChecked() and "network" in window.status.text()

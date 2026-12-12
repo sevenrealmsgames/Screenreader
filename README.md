@@ -38,6 +38,26 @@ Closing the window while recording leaves it running in the tray.
   `settings.json`. None of it goes into git. [HANDS-FORMAT.md](HANDS-FORMAT.md)
   describes the hand files.
 
+## Friends' table
+
+A play-money table for two to six people, made for playing with a friend who can't
+see, hear or press the buttons easily. Press **Open the friends' table** to join
+from this PC, and **Let friends on my Wi-Fi join** to get a link for everyone else.
+It works without the internet, and closes to others when you press the button again.
+
+Anyone can tick these for their own seat:
+
+- **Coach plays for me unless I choose**: the coach says what it would do, waits,
+  then does it. Any other choice wins. It never goes all in without a yes; with no
+  answer for 90 seconds it checks or folds instead.
+- **Read the game aloud**, **Very big words**, and on Android phones **Buzz this
+  phone**: one buzz is fold, two check or call, three bet or raise, one long all in.
+
+Keys: F fold, C check or call, R raise, Space do what the coach says, W wait, H hear
+it again. Everyone sees a "Coach helping" badge on helped seats.
+
+Ubuntu's firewall blocks friends until port 47825 is allowed from your network.
+
 ## Windows
 
 Copy this folder to Windows and double-click **Set up on Windows.bat**. The
@@ -57,6 +77,9 @@ Ubuntu capture uses the desktop's ScreenCast portal and PipeWire through the
 system's `python3-gi` and GStreamer packages, so `.venv` must be made with
 `--system-site-packages`. `screenrecognition/table` reads the coach's page: if the
 page's layout, colours or log wording change, look there first.
+
+`friendstable` is the friends' table: `poker.py` ranks hands and gives advice,
+`game.py` runs the table, and `server.py` with `page.html` puts it in the browser.
 
 This merges two projects from December 2026: the poker screen reader and an
 earlier, unbuilt "read the screen, feed another app" idea.

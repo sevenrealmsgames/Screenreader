@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Friends' table</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1f16;--ink:#eef2ec;--mute:#a9bdb1;--panel:#11301f;--line:#24503a;--rail:#5a3820;--gold:#f2c14e;--red:#ff7a6b;--green:#86dbad;--card:#fbf8f1}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:1250px;margin:0 auto;padding:14px 16px 40px;display:grid;gap:16px;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+h1{font-size:26px;margin:14px 16px 0;max-width:1218px}
+h2{font-size:20px;margin:0 0 8px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.stack{display:grid;gap:12px;align-content:start}
+button{font:700 19px system-ui,sans-serif;min-height:56px;border-radius:12px;border:2px solid transparent;cursor:pointer;padding:8px 14px;color:#10170f;background:var(--gold)}
+button.plain{background:#0b2217;color:var(--ink);border-color:var(--line);font-size:16px;min-height:46px}
+button:focus-visible,input:focus-visible{outline:4px solid #fff;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+#fold{background:transparent;border-color:var(--red);color:var(--red)}#call{background:var(--green)}
+input[type=text]{font:20px system-ui,sans-serif;width:100%;padding:12px;border-radius:10px;border:1px solid #3b6b52;background:#0a1d14;color:var(--ink)}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--gold);flex:none}
+input[type=range]{width:100%;height:36px;accent-color:var(--gold)}
+label.tick{display:flex;gap:12px;align-items:center;min-height:48px;cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:10px}.row>*{flex:1 1 130px}
+.note{color:var(--mute);margin:0}
+#error{color:#ffd2cc;background:#3a1512;border-radius:10px;padding:10px 12px;margin:0}
+#felt{position:relative;display:grid;gap:10px;grid-template-columns:1fr 1.9fr 1fr;grid-template-areas:"s2 s3 s4" "s1 mid s5" ". s0 .";align-items:center;justify-items:center;padding:6px 0}
+#felt::before{content:"";position:absolute;inset:50px 7% 70px;border-radius:999px;background:radial-gradient(ellipse at 50% 32%,#2b9d68,#0f5535 74%);border:14px solid var(--rail)}
+@media(max-width:600px){#felt{grid-template-columns:repeat(3,1fr);grid-template-areas:"s2 s3 s4" "mid mid mid" "s1 s0 s5"}}
+.mid{grid-area:mid;position:relative;text-align:center;font-weight:700;font-size:20px}
+.cards{display:flex;gap:5px;justify-content:center;min-height:44px;margin:5px 0}
+.card{width:32px;height:45px;border-radius:5px;background:var(--card);color:#16181a;font:700 17px/1.15 system-ui,sans-serif;display:grid;align-content:center;text-align:center;white-space:pre-line}
+.card.red{color:#c8102e}.card.back{background:#9c2127;border:3px solid var(--card)}.card.empty{background:none;border:2px dashed #ffffff40}
+.mid .card,.s0 .card{width:48px;height:68px;font-size:25px}
+.seat{position:relative;width:100%;max-width:170px;background:#081710;border:2px solid #2c5a43;border-radius:12px;padding:8px;text-align:center}
+.seat b{display:block;font-size:18px;overflow-wrap:anywhere}.seat .last{color:var(--gold);font-size:15px;min-height:22px}
+.seat.turn{border-color:var(--gold);box-shadow:0 0 0 3px #f2c14e55}.seat.won{border-color:var(--green)}.seat.out{opacity:.55}
+.badge{display:inline-block;background:#f2c14e;color:#1b1503;border-radius:20px;font-size:13px;font-weight:700;padding:1px 9px}
+.dealer{position:absolute;top:-10px;right:-8px;width:26px;height:26px;border-radius:50%;background:#fff;color:#111;font:700 14px/26px system-ui}
+#coach{border:3px solid var(--gold)}#coach.fold{border-color:var(--red)}#coach.call,#coach.check{border-color:var(--green)}
+#coachSays{font-size:26px;font-weight:700;margin:0}
+#big{position:sticky;top:0;z-index:5;text-align:center;padding:14px 10px;font-weight:800;line-height:1.05;font-size:clamp(48px,13vw,150px);background:#1c3a2b;text-transform:uppercase;overflow-wrap:anywhere}
+#big small{display:block;font-size:clamp(20px,4vw,40px);font-weight:600;text-transform:none;line-height:1.3;margin-top:6px}
+#big.fold{background:#c62b1c;color:#fff}#big.call,#big.check{background:#86dbad;color:#06140c}#big.raise{background:#f2c14e;color:#1b1503}#big.allin{background:#fff;color:#000;outline:12px solid #c62b1c;outline-offset:-12px}
+#log{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto;color:var(--mute);font-size:16px}
+kbd{border:1px solid #3b6b52;border-radius:5px;padding:0 6px;background:#0a1d14}
+</style>
+</head>
+<body>
+<div id="big" hidden aria-hidden="true"></div>
+<h1>Friends' table</h1>
+<main>
+<section class="stack">
+ <p id="error" role="alert" hidden></p>
+ <form id="joinForm" class="panel stack" hidden>
+  <h2>Join the game</h2>
+  <p class="note">Play chips only. Everyone can see which seats the coach is helping.</p>
+  <label>Your name <input type="text" id="name" maxlength="16" autocomplete="off" required></label>
+  <label class="tick"><input type="checkbox" id="jHelp"> Coach plays for me unless I choose something else</label>
+  <label class="tick"><input type="checkbox" id="jSpeak"> Read the game aloud</label>
+  <label class="tick"><input type="checkbox" id="jBig"> Show very big words</label>
+  <label class="tick" id="jBuzzRow"><input type="checkbox" id="jBuzz"> Buzz this phone</label>
+  <button>Join</button>
+ </form>
+ <div id="game" class="stack" hidden>
+  <div id="felt"><div class="mid"><div id="pot"></div><div class="cards" id="board"></div><div id="street" class="note"></div></div></div>
+  <div id="coach" class="panel" hidden><p id="coachSays"></p><p id="coachWhy" class="note"></p>
+   <div class="row" style="margin-top:10px"><button id="go">Do it now</button><button id="hold" class="plain">Wait, let me think</button></div></div>
+  <div id="moves" class="panel stack" hidden>
+   <div class="row"><button id="fold">Fold</button><button id="call">Check</button><button id="raise">Raise</button></div>
+   <div id="sizer"><input type="range" id="amount" step="5" aria-label="Raise to"></div>
+   <p class="note">Keys: <kbd>F</kbd> fold, <kbd>C</kbd> check or call, <kbd>R</kbd> raise, <kbd>Space</kbd> do what the coach says, <kbd>W</kbd> wait, <kbd>H</kbd> hear it again.</p>
+  </div>
+  <button id="deal" hidden>Deal the next hand</button>
+  <p id="waiting" class="note"></p>
+ </div>
+</section>
+<aside class="stack" id="side" hidden>
+ <section class="panel"><h2>What's happened</h2><ul id="log"></ul></section>
+ <section class="panel"><h2>My seat</h2>
+  <label class="tick"><input type="checkbox" id="sHelp"> Coach plays for me unless I choose</label>
+  <label>Coach waits <b id="waitText"></b> seconds <input type="range" id="wait" min="5" max="60" step="1"></label>
+  <label class="tick"><input type="checkbox" id="sSpeak"> Read the game aloud</label>
+  <label class="tick"><input type="checkbox" id="sBig"> Very big words</label>
+  <label class="tick" id="sBuzzRow"><input type="checkbox" id="sBuzz"> Buzz this phone</label>
+  <p class="note" id="buzzKey">One buzz is fold, two is check or call, three is bet or raise, and one long buzz is all in.</p>
+ </section>
+ <section class="panel stack"><h2>Table</h2>
+  <div id="wifi" hidden><p class="note">Friends on your Wi-Fi can join at:</p><b id="wifiUrl" style="overflow-wrap:anywhere"></b></div>
+  <div class="row"><button id="computer" class="plain">Add a computer player</button><button id="fewer" class="plain">Remove one</button></div>
+  <button id="leave" class="plain">Leave the table</button>
+ </section>
+</aside>
+</main>
+<div id="live" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
+<script>
+const $=id=>document.getElementById(id),code=new URLSearchParams(location.search).get('code');
+const store={get(k,d){try{return JSON.parse(sessionStorage.getItem(k))??d}catch{return d}},set(k,v){try{sessionStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let seat=store.get('seat',null),view=null,heard=0,turnKey='',left=null,leftAt=0;
+const prefs={speak:false,big:false,buzz:false,wait:12,...store.get('prefs',{})};
+const canBuzz='vibrate' in navigator;
+
+async function post(what,data={}){
+  try{
+    const r=await fetch('/api/'+what,{method:'POST',headers:{'X-Table':'1',...(seat?{'X-Seat':seat}:{})},body:JSON.stringify(data)});
+    const out=await r.json().catch(()=>({}));
+    show($('error'),!r.ok);if(!r.ok){$('error').textContent=out.error||'That did not work. Please try again.';if(what!=='reading')say($('error').textContent)}
+    return r.ok?out:null;
+  }catch{show($('error'),true);$('error').textContent='The table is not answering. Is Screen Recognition still running?';return null}
+}
+function show(el,on){el.hidden=!on}
+async function follow(){
+  for(;;){
+    try{
+      const asked=seat,r=await fetch('/api/state?since='+(view?view.version:''),{headers:seat?{'X-Seat':seat}:{}});
+      if(!r.ok)throw 0;
+      const got=await r.json();
+      if(asked!==seat){if(view)view.version='';continue}   // joined while this was on its way
+      const before=view;view=got;left=view.coach?view.coach.left:null;leftAt=performance.now();
+      if(!before)show($('error'),false);
+      draw();tell();
+    }catch(e){await new Promise(f=>setTimeout(f,1500));view=view&&{...view,version:''}}
+  }
+}
+
+/* Reading aloud: the browser's voice, or this PC's own when it has none. */
+const noVoice=()=>!(window.speechSynthesis&&speechSynthesis.getVoices().length);
+let talking=Promise.resolve(),talk=0;
+function hush(){talk++;talking=Promise.resolve();if(!noVoice())speechSynthesis.cancel();else if(view&&view.pc_voice)post('say',{text:'',stop:true})}
+function say(text){
+  if(!prefs.speak||!text)return Promise.resolve();
+  const mine=talk;
+  return talking=talking.then(()=>mine!==talk?0:new Promise(done=>{
+    const guess=text.split(/\s+/).length*420+900;
+    if(!noVoice()){const u=new SpeechSynthesisUtterance(text);u.lang='en';u.onend=u.onerror=done;speechSynthesis.speak(u);setTimeout(done,guess*2)}
+    else if(view&&view.pc_voice){post('say',{text,rate:1});setTimeout(done,guess)}
+    else done();
+  }));
+}
+function buzz(c){if(prefs.buzz&&canBuzz)navigator.vibrate(c.all_in?1500:{fold:[250],check:[250,200,250],call:[250,200,250],raise:[250,200,250,200,250]}[c.move])}
+function coachLine(c){return c.asks?`The coach says ${c.words}. It won't do that without you. Press Do it now, or choose something else.`:`The coach says ${c.words}.`}
+function tell(){
+  const fresh=view.events.filter(e=>e.id>heard);
+  if(fresh.length){
+    // Someone who has just joined doesn't need the whole story so far.
+    const news=heard?fresh:fresh.slice(-1);heard=fresh.at(-1).id;
+    if(view.joined)for(const e of news)say(e.text.replace(/\$/g,''));
+    if(!prefs.speak)$('live').textContent=news.map(e=>e.text).join(' ');
+  }
+  const me=view.players.find(p=>p.me),ask=view.ask;
+  if(!ask){turnKey='';return}
+  if(me.helped&&!view.coach)return;   // the advice arrives a moment later
+  const key=[view.hand,view.street,ask.owe,view.pot,me.helped].join();
+  if(key===turnKey)return;turnKey=key;
+  sayTurn();if(view.coach)buzz(view.coach);else if(prefs.buzz&&canBuzz)navigator.vibrate(120);
+}
+function sayTurn(){
+  if(!view||!view.ask)return;const c=view.coach,key=turnKey;
+  const text=view.ask.words+(c?` ${coachLine(c)} ${c.why}${c.asks?'':` I'll do that in ${prefs.wait} seconds, unless you choose.`}`:'');
+  if(!prefs.speak){$('live').textContent=text;return}
+  if(c&&!c.asks)post('reading');
+  say(text).then(()=>{if(c&&!c.asks&&turnKey===key)post('reading',{done:true})});
+}
+
+/* Drawing. Names come from other people, so everything goes in as plain text. */
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+const SUIT={s:['♠','spades'],h:['♥','hearts'],d:['♦','diamonds'],c:['♣','clubs']},RANK={T:'10',J:'jack',Q:'queen',K:'king',A:'ace'};
+function cardEl(c){
+  if(c==null)return el('div','card empty');
+  if(!c){const b=el('div','card back');b.setAttribute('role','img');b.setAttribute('aria-label','hidden card');return b}
+  const e=el('div','card'+('hd'.includes(c[1])?' red':''),(c[0]==='T'?'10':c[0])+'\n'+SUIT[c[1]][0]);
+  e.setAttribute('role','img');e.setAttribute('aria-label',(RANK[c[0]]||c[0])+' of '+SUIT[c[1]][1]);return e;
+}
+const PLACES={1:[0],2:[0,3],3:[0,2,4],4:[0,1,3,5],5:[0,1,2,4,5],6:[0,1,2,3,4,5]};
+function draw(){
+  const v=view,me=v.players.find(p=>p.me);
+  show($('joinForm'),!v.joined);show($('game'),v.joined);show($('side'),v.joined);
+  if(!v.joined){show($('big'),false);return}
+  for(const old of document.querySelectorAll('.seat'))old.remove();
+  const at=v.players.indexOf(me),around=[...v.players.slice(at),...v.players.slice(0,at)];
+  around.forEach((p,i)=>{
+    const k=PLACES[around.length][i],s=el('div',`seat s${k}${p.turn?' turn':''}${p.won?' won':''}${p.folded||p.waiting?' out':''}`);
+    s.style.gridArea='s'+k;
+    if(p.dealer)s.append(el('span','dealer','D'));
+    s.append(el('b','',p.me?p.name+' (you)':p.name));
+    if(p.helped)s.append(el('span','badge','Coach helping'));
+    const cards=el('div','cards');if(!p.folded||p.me)p.cards.forEach(c=>cards.append(cardEl(c)));
+    s.append(cards,el('div','','$'+p.chips.toLocaleString()),el('div','last',p.waiting&&v.hand?'Next hand':p.last));$('felt').append(s);
+  });
+  $('pot').textContent='Pot $'+v.pot.toLocaleString();$('street').textContent=v.hand?v.street:'Waiting to start';
+  $('board').replaceChildren(...[0,1,2,3,4].map(i=>cardEl(v.board[i])));
+  $('log').replaceChildren(...[...v.events].reverse().slice(0,40).map(e=>el('li','',e.short||e.text)));
+  const a=v.ask,c=v.coach;
+  show($('moves'),!!a);show($('coach'),!!c);show($('deal'),v.over);
+  $('deal').textContent=v.hand?'Deal the next hand':'Start the game';$('deal').disabled=v.players.length<2;
+  const who=v.players.find(p=>p.turn);
+  $('waiting').textContent=v.over?(v.players.length<2?'Waiting for more players. Add a computer player to try it out.':''):a?'':who?`Waiting for ${who.name}.`:'Dealing…';
+  if(a){
+    $('call').textContent=a.owe?`Call $${a.owe}`:'Check';show($('raise'),a.can_raise);show($('sizer'),a.can_raise);
+    const r=$('amount'),key=[v.hand,v.street,a.low,a.most].join();
+    if(r.dataset.key!==key){r.dataset.key=key;r.min=a.low;r.max=a.most;r.step=1;r.value=c&&c.to?c.to:a.low}
+    raiseText();
+  }
+  if(c){$('coach').className='panel '+c.move;$('coachWhy').textContent=c.why}
+  $('sHelp').checked=me.helped;$('sSpeak').checked=prefs.speak;$('sBig').checked=prefs.big;$('sBuzz').checked=prefs.buzz;
+  $('wait').value=prefs.wait;$('waitText').textContent=prefs.wait;
+  show($('wifi'),!!v.wifi);$('wifiUrl').textContent=v.wifi||'';
+  count();
+}
+function raiseText(){const v=+$('amount').value,a=view.ask;$('raise').textContent=v>=a.most?`All in $${v}`:`${view.players.some(p=>p.bet)?'Raise to':'Bet'} $${v}`}
+function count(){
+  const c=view&&view.coach,a=view&&view.ask,b=$('big');show(b,prefs.big&&view&&view.joined);
+  const t=c&&left!=null?Math.max(0,Math.ceil(left-(performance.now()-leftAt)/1000)):null;
+  const tail=!c?'':c.asks?'Needs your yes':t==null?'Waiting for you':c.reading?'Listen':`in ${t}`;
+  if(c)$('coachSays').textContent=`Coach: ${c.words}. ${c.asks?'It needs your yes.':t==null?'Waiting for you.':c.reading?'Reading aloud…':`Playing in ${t}…`}`;
+  if(!b.hidden){
+    const win=view.over&&view.players.filter(p=>p.won).map(p=>p.name).join(' and ');
+    const word=c?c.words.replace(/(\d+)$/,'$$$1'):a?'Your turn':win?win+(win.includes(' and ')?' win':' wins'):'Wait';
+    const cards=view.players.find(p=>p.me).cards.map(x=>(x[0]==='T'?'10':x[0])+SUIT[x[1]][0]).join(' ');
+    b.className=c?(c.all_in?'allin':c.move):'';b.replaceChildren(word,el('small','',[cards,view.board.length?'Table '+view.board.map(x=>(x[0]==='T'?'10':x[0])+SUIT[x[1]][0]).join(' '):'',a&&a.owe?`$${a.owe} to call`:'',tail].filter(Boolean).join('  ·  ')));
+  }
+}
+setInterval(()=>{if(view&&view.coach)count()},250);
+
+/* Doing things */
+function move(m,to){if(!view||!view.ask)return;hush();post('act',to?{move:m,to}:{move:m})}
+const doRaise=()=>{if(view&&view.ask&&view.ask.can_raise)move('raise',+$('amount').value)};
+const doGo=()=>{if(view&&view.coach){hush();post('go')}},doHold=()=>{if(view&&view.coach){hush();post('hold');say('Waiting for you.')}};
+$('fold').onclick=()=>move('fold');$('call').onclick=()=>move('call');$('raise').onclick=doRaise;$('amount').oninput=raiseText;
+$('go').onclick=doGo;$('hold').onclick=doHold;$('deal').onclick=()=>post('deal');
+$('computer').onclick=()=>post('computer');$('fewer').onclick=()=>post('fewer');
+$('leave').onclick=async()=>{hush();await post('leave');seat=null;store.set('seat',null);view={...view,version:''};location.reload()};
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.target.type==='text'||!view||!view.joined)return;
+  const k=e.key.toLowerCase(),button=e.target.tagName==='BUTTON'||e.target.type==='checkbox';
+  if(k==='f')move('fold');else if(k==='c')move('call');else if(k==='r')doRaise();else if(k==='w')doHold();
+  else if(k==='h'){hush();view.ask?sayTurn():say(view.events.slice(-3).map(x=>x.text).join(' '))}
+  else if(k===' '&&!button&&(view.coach||view.over)){e.preventDefault();view.coach?doGo():post('deal')}
+});
+function pref(k,v){prefs[k]=v;store.set('prefs',prefs);if(k==='speak'&&!v)hush();if(view)draw();if(k==='speak'&&v)say('Reading aloud is on.')}
+$('sSpeak').onchange=e=>pref('speak',e.target.checked);$('sBig').onchange=e=>pref('big',e.target.checked);
+$('sBuzz').onchange=e=>{pref('buzz',e.target.checked);if(e.target.checked)navigator.vibrate(120)};
+$('sHelp').onchange=e=>post('help',{on:e.target.checked,wait:prefs.wait});
+$('wait').oninput=e=>{$('waitText').textContent=e.target.value};
+$('wait').onchange=e=>{pref('wait',+e.target.value);post('help',{on:$('sHelp').checked,wait:prefs.wait})};
+for(const id of ['jBuzzRow','sBuzzRow','buzzKey'])show($(id),canBuzz);
+$('joinForm').onsubmit=async e=>{
+  e.preventDefault();Object.assign(prefs,{speak:$('jSpeak').checked,big:$('jBig').checked,buzz:$('jBuzz').checked});store.set('prefs',prefs);
+  const got=await post('join',{name:$('name').value,code});if(!got)return;
+  seat=got.seat;store.set('seat',seat);
+  await post('help',{on:$('jHelp').checked,wait:prefs.wait});
+  const r=await fetch('/api/state',{headers:{'X-Seat':seat}});view=await r.json();draw();tell();
+};
+try{speechSynthesis.getVoices()}catch{}
+follow();
+</script>
+</body>
+</html>

@@ -5,6 +5,8 @@ from pathlib import Path
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
+from friendstable.server import FriendsServer
+
 from .capture import open_source
 from .coachlink import CoachLink
 from .handstore import HandStore
@@ -32,11 +34,13 @@ def main():
     app.setDesktopFileName("screen-recognition")
     app.setWindowIcon(QIcon(str(HERE / "icon.svg")))
     hands = HandStore(DATA / "hands")
-    coach = CoachLink(HERE.parent / "coach" / "index.html", hands,
-                      speaker=make_speaker())
+    speaker = make_speaker()
+    coach = CoachLink(HERE.parent / "coach" / "index.html", hands, speaker=speaker)
     coach.start()
+    friends = FriendsServer(speaker=speaker)
+    friends.start()
     window = MainWindow(Settings(DATA / "settings.json"), CaptureStore(DATA / "pictures"),
-                        open_source, hands, coach.url, make_watcher)
+                        open_source, hands, coach.url, make_watcher, friends)
     window.resize(1100, 800)
     # Hiding the window in the tray while recording mustn't end the program.
     app.setQuitOnLastWindowClosed(not window.has_tray)

@@ -1,0 +1,72 @@
+import random
+
+import pytest
+
+from friendstable.poker import advise, card, describe, equity, evaluate
+
+
+def cards(text):
+    return [card(c) for c in text.split()]
+
+
+@pytest.mark.parametrize("better,worse", [
+    ("Ah Kh Qh Jh Th 2c 3d", "9c 9d 9h 9s Ac Kd 2h"),   # straight flush, four of a kind
+    ("9c 9d 9h 9s 2c 3d 4h", "Ac Ad Ah Kc Kd 2h 3s"),   # four of a kind, full house
+    ("2c 2d 2h 3c 3d 9h Js", "Ah Jh 9h 4h 2h Kc Kd"),   # full house, flush
+    ("Ah Jh 9h 4h 2h Kc Qd", "Ac Kd Qh Js Tc 2h 3h"),   # flush, straight
+    ("Ac 2d 3h 4s 5c Kd Kh", "Ac Ad Ah Kd Qs 9c 7h"),   # lowest straight, three of a kind
+    ("6c 2d 3h 4s 5c Kd Kh", "Ac 2d 3h 4s 5c Kd Kh"),   # six high beats five high
+    ("Ac Ad Kh Ks Qc 2d 3h", "Ac Ad Kh Ks Jc 2d 3h"),   # the kicker decides
+    ("Ac Ad 8h 5s 4c 2d 3s", "Kc Kd Ah Qs Jc 2d 3h"),   # wheel beats a pair
+])
+def test_better_hands_win(better, worse):
+    assert evaluate(cards(better)) > evaluate(cards(worse))
+
+
+def test_same_hand_in_other_suits_is_a_tie():
+    assert evaluate(cards("Ac Kd 8h 5s 4c")) == evaluate(cards("Ad Kh 8s 5c 4d"))
+
+
+@pytest.mark.parametrize("hand,words", [
+    ("Ah Ad 9c 5s 2d", "a pair of aces"), ("Ah Ad Ac 2s 2d", "a full house, aces full of twos"),
+    ("Ah Kh Qh Jh Th", "a royal flush"), ("Ah 2d 3c 4s 5d", "a straight, five high"),
+    ("Kh Kd 4c 4s 2d", "two pair, kings and fours"), ("Kh 9d 4c 3s 2d", "king high")])
+def test_hands_in_words(hand, words):
+    assert describe(evaluate(cards(hand))) == words
+
+
+def test_chances_are_about_right():
+    rng = random.Random(1)
+    assert equity(cards("As Ah"), [], 1, 4000, rng) == pytest.approx(.85, abs=.03)
+    assert equity(cards("Th 3d"), [], 3, 4000, rng) == pytest.approx(.19, abs=.03)
+    board = cards("Ah Kh Qh Jh 2c")
+    assert equity(cards("Th 3d"), board, 5, 200, rng) == 1
+
+
+def ask(hole, board="", opp=1, bet=0, chips=1000, pot=15, current=10, least=10):
+    return advise(cards(hole), cards(board), opp, bet, chips, pot, current, least,
+                  rng=random.Random(1))
+
+
+def test_bad_hand_facing_a_bet_folds():
+    advice = ask("Th 3d", opp=3, pot=615, current=200)
+    assert advice["move"] == "fold" and "200" in advice["why"]
+
+
+def test_bad_hand_checks_when_it_is_free():
+    assert ask("7h 2d", "Ah Kd 9c", current=0, pot=40)["move"] == "check"
+
+
+def test_strong_hand_raises_within_the_rules():
+    advice = ask("As Ah", opp=3, pot=25, current=10)
+    assert advice["move"] == "raise" and 20 <= advice["to"] <= 1000
+
+
+def test_raise_for_everything_is_all_in():
+    advice = ask("As Ah", opp=3, chips=60, pot=100, current=40, least=30)
+    assert advice["move"] == "raise" and advice["to"] == 60 and advice["all_in"]
+
+
+def test_call_for_the_last_chips_is_all_in():
+    advice = ask("As Ah", chips=50, pot=400, current=200)
+    assert advice["move"] == "call" and advice["all_in"]

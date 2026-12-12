@@ -1,6 +1,6 @@
 """The main window."""
 
-from PySide6.QtCore import QTimer, QUrl, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget)
@@ -23,7 +23,8 @@ class MainWindow(QMainWindow):
     _recorder_said = Signal(str)
     closed = Signal()
 
-    def __init__(self, settings, pictures, open_source, hands, coach_url, make_watcher):
+    def __init__(self, settings, pictures, open_source, hands, coach_url, make_watcher,
+                 friends):
         super().__init__()
         self.setWindowTitle("Screen Recognition")
         self.settings = settings
@@ -34,6 +35,7 @@ class MainWindow(QMainWindow):
         self._recorder = self._last_recorder = None
         self._make_watcher = make_watcher
         self._coach_url = coach_url
+        self.friends = friends
         self._open_source = open_source
         self._choice = 0
 
@@ -46,17 +48,22 @@ class MainWindow(QMainWindow):
         self.record_button.setCheckable(True)
         self.coach_button = QPushButton("Open the coach")
         self.folder_button = QPushButton("Open hands folder")
+        self.friends_button = QPushButton("Open the friends' table")
+        self.wifi_button = QPushButton("Let friends on my Wi-Fi join")
+        self.wifi_button.setCheckable(True)
         self.preview = Preview()
         self.preview.message = START_HERE
         self.preview.show_box(self.box)
         self.status = QLabel("Nothing shared yet.")
         self.status.setWordWrap(True)
+        self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.last_hand = QLabel("")
 
         rows = QVBoxLayout()
         for buttons in (
             (self.coach_button, self.choose_button, self.again_button, self.record_button),
             (self.box_button, self.clear_box_button, self.capture_button, self.folder_button),
+            (self.friends_button, self.wifi_button),
         ):
             row = QHBoxLayout()
             for button in buttons:
@@ -83,6 +90,9 @@ class MainWindow(QMainWindow):
         self.record_button.toggled.connect(self._recording_changed)
         self.coach_button.clicked.connect(self._open_coach)
         self.folder_button.clicked.connect(self._open_folder)
+        self.friends_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl(self.friends.url)))
+        self.wifi_button.clicked.connect(self._wifi_changed)
         self._sharing_ready.connect(self._shared)
         self._sharing_stopped.connect(self._stopped)
         self._hand_saved.connect(self.last_hand.setText)
@@ -118,6 +128,20 @@ class MainWindow(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+
+    def _wifi_changed(self, on):
+        if not on:
+            self.friends.close_wifi()
+            self.status.setText("The friends' table is back to this PC only.")
+            return
+        link = self.friends.open_wifi()
+        self.wifi_button.setChecked(bool(link))
+        if link:
+            QApplication.clipboard().setText(link)
+            self.status.setText(f"Friends on your Wi-Fi can join at {link} (copied, so you can "
+                                "paste it into a message). Press the button again to stop.")
+        else:
+            self.status.setText("This PC isn't on a network, so nobody else can join yet.")
 
     def _open_coach(self):
         QDesktopServices.openUrl(QUrl(self._coach_url))
