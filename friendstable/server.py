@@ -172,7 +172,7 @@ class FriendsServer:
             "help": lambda: table.help(seat, bool(asked.get("on")), asked.get("wait", 12),
                                        bool(asked.get("vary", True)),
                                        bool(asked.get("ask_all_in")),
-                                       bool(asked.get("fun", True))),
+                                       bool(asked.get("fun"))),
             "auto": lambda: table.deal_by_itself(seat, bool(asked.get("on"))),
             "listening": lambda: table.listening(seat, bool(asked.get("on"))),
             "blinds": lambda: table.change_blinds(seat, 1 if asked.get("up") else -1),

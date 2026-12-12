@@ -39,7 +39,7 @@ class Player:
         self.helped, self.wait, self.vary, self.ask_all_in = False, 12, True, False
         self.gone = False
         self.choices = self.raises = self.folds = 0  # what they've done, over all hands
-        self.fun = True
+        self.fun = False
         self.seen = 0.0  # when their page last asked for the table
         self.new_hand(False)
 
@@ -127,7 +127,7 @@ class Table:
                     self._finish()
 
     def help(self, token, on, wait=12, vary=True, ask_all_in=False,
-             fun=True):
+             fun=False):
         player = self._player(token)
         if not isinstance(wait, (int, float)) or isinstance(wait, bool):
             raise Refused("That isn't a number of seconds.")

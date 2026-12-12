@@ -106,7 +106,7 @@ kbd{border:1px solid #3b6b52;border-radius:5px;padding:0 6px;background:#0a1d14}
 const $=id=>document.getElementById(id),code=new URLSearchParams(location.search).get('code');
 const store={get(k,d){try{return JSON.parse(sessionStorage.getItem(k))??d}catch{return d}},set(k,v){try{sessionStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let seat=store.get('seat',null),view=null,heard=0,turnKey='',left=null,leftAt=0;
-const prefs={speak:false,big:false,buzz:false,wait:12,vary:true,askAllIn:false,fun:true,...store.get('prefs',{})};
+const prefs={speak:false,big:false,buzz:false,wait:12,vary:true,askAllIn:false,fun:false,...store.get('prefs',{})};
 const canBuzz='vibrate' in navigator;
 
 async function post(what,data={}){
