@@ -1,16 +1,24 @@
 """Follows the table and reports each hand once it's over."""
 
-from .builder import build_hand
+import logging
+
+from .builder import FinalTable, build_hand
 from .handlog import HandLog
 
 
 class TableWatcher:
-    def __init__(self, screen, on_hand):
+    """With an executor, finished tables are read on another thread, so that slow
+    step doesn't hold up following the next hand.
+    """
+
+    def __init__(self, screen, on_hand, executor=None):
         self._screen = screen
         self._on_hand = on_hand
+        self._executor = executor
         self._log = HandLog()
-        self._first = None     # (hand event, view) from the start of this hand
-        self._ended = None     # (view, events, gap) of a hand that just finished
+        self._starts = []      # views from before you folded: the first two and the latest
+        self._hand = None      # the event that started the hand being followed
+        self._ended = None     # (view, events, gap, starts) of a hand that just finished
         self._reported = None  # events of the last hand reported
 
     def feed(self, image):
@@ -24,24 +32,68 @@ class TableWatcher:
             # The table gets a moment to settle. If the next hand has already
             # been dealt, use the picture from before.
             same = events == self._ended[1]
-            self._report(view if same else self._ended[0], *self._ended[1:])
-        if events and (self._first is None or self._first[0] != events[0]):
-            self._first = events[0], view
-        if (not self._ended and events and events[0][0] == "hand" and events[-1][0] == "win"
+            self._hand_over(view if same else self._ended[0])
+        if events and events[0] != self._hand:
+            missed = self._log.previous
+            if (missed and missed != self._reported and missed[0] == self._hand
+                    and missed[0][0] == "hand" and missed[-1][0] == "win"):
+                self._ended = None, missed, False, self._starts
+                self._hand_over(None)
+            self._hand, self._starts = events[0], []
+        if ("fold", "You") not in events or not self._starts:
+            self._starts = [*self._starts[:2], view]
+        if (events and events[0][0] == "hand" and events[-1][0] == "win"
                 and events != self._reported):
-            self._ended = view, events, self._log.gap
+            self._ended = view, events, self._log.gap, self._starts
         return True
 
-    def _report(self, view, events, gap):
+    def finish(self):
+        """Report anything still waiting. Call this when recording stops."""
+        if self._ended:
+            self._hand_over(self._ended[0])
+        if self._executor:
+            self._executor.shutdown(wait=True)
+
+    def _hand_over(self, view):
+        _, events, gap, starts = self._ended
         self._ended, self._reported = None, events
-        table = view.read_table()
+        if self._executor:
+            self._executor.submit(self._report, view, events, gap, starts)
+        else:
+            self._report(view, events, gap, starts)
+
+    def _report(self, view, events, gap, starts):
+        table = FinalTable(None, [], None)
+        try:
+            if view:
+                table = view.read_table()
+            elif starts:
+                # The finished table was never seen, so its chips and board
+                # aren't known. Only the names, dealer and your cards are.
+                table = starts[-1].read_table()
+                table.board, table.pot = [], None
+                for seat in table.seats.values():
+                    seat.chips = None
+            self._fill_in(table, starts)
+        except Exception:
+            # Keep the hand anyway. What's missing gets marked as unclear.
+            logging.exception("Could not read the finished table")
+        hand = build_hand(events, table, gap)
+        if not view:
+            hand["unclear"].insert(0, "The next hand was dealt too quickly to read this one.")
+        self._on_hand(hand)
+
+    @staticmethod
+    def _fill_in(table, starts):
+        """A seat that folds turns see-through, so use the hand's start for the
+        dealer and your cards. The very first picture may still be fading in, so
+        it isn't the first choice."""
         you = table.seats.get("You")
-        if table.dealer is None or not you or not you.cards:
-            # A seat that folds turns see-through, so use the start of the hand.
-            hand, first = self._first
-            if hand == events[0]:
-                dealer, cards = first.read_start(table.places)
-                table.dealer = table.dealer or dealer
-                if you and not you.cards:
-                    you.cards = cards
-        self._on_hand(build_hand(events, table, gap))
+        for start in starts[1:] + starts[:1]:
+            missing = you and (not you.cards or None in you.cards)
+            if table.dealer and not missing:
+                return
+            early = start.read_table()
+            table.dealer = table.dealer or early.dealer
+            if missing and "You" in early.seats:
+                you.cards = early.seats["You"].cards or you.cards

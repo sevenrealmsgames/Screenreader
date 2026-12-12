@@ -39,11 +39,14 @@ def run(feed, seconds=.25):
         def feed(self, picture):
             return feed(self, picture)
 
+        def finish(self):
+            self.on_hand("finished")
+
     recorder = HandRecorder(lambda: plain("red"), Watcher, hands.append, notes.append,
                             every=.01)
     recorder.start()
     time.sleep(seconds)
-    recorder.stop()
+    recorder.stop(wait=True)
     return hands, notes
 
 
@@ -53,6 +56,11 @@ def test_finished_hands_are_passed_on():
         return True
     hands, _ = run(feed)
     assert hands[0] == {"hand_number": 1}
+
+
+def test_hands_still_being_read_are_finished_when_stopping():
+    hands, _ = run(lambda *_: True, .05)
+    assert hands == ["finished"]
 
 
 def test_says_when_the_table_is_out_of_sight_and_when_it_is_back():

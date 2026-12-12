@@ -408,7 +408,7 @@ function showdown(){
   won.forEach((a,i)=>{if(a>0){const p=ps[i];p.chips+=a;p.win=true;p.last=`Wins $${a}`;msgs.push(`${p.human?'You win':p.name+' wins'} $${a} with ${describe(sc[i])}.`)}});
   S.msg=msgs.join(' ');msgs.forEach(m=>log(m));endHand();
 }
-function endHand(){S.over=true;S.waitHuman=false;S.turn=-1;render();if(S.msg)later(()=>speak(S.msg,true),300)}
+function endHand(){S.endedAt=Date.now();S.over=true;S.waitHuman=false;S.turn=-1;render();if(S.msg)later(()=>speak(S.msg,true),300)}
 function speak(t,q){
   try{if(!S.speak||!window.speechSynthesis||!t)return;if(!q)speechSynthesis.cancel();
     const u=new SpeechSynthesisUtterance(t.replace(/\$(\d+)/g,'$1 dollars'));
@@ -610,7 +610,9 @@ $('bCall').onclick=()=>human('call');
 $('bRaise').onclick=()=>human('raise',+$('rAmt').value);
 $('rAmt').oninput=updRaise;
 $('pre').onclick=e=>{const b=e.target.closest('button');if(b){$('rAmt').value=b.dataset.v;updRaise()}};
-$('bNext').onclick=()=>newHand();
+// Leaves the finished table up for a second, so Screen Recognition can read it.
+function dealNext(){const left=S.recorded?1100-(Date.now()-S.endedAt):0;if(left>0)later(newHand,left);else newHand()}
+$('bNext').onclick=dealNext;
 $('hide').onchange=e=>{S.hide=e.target.checked;render()};
 try{loadVoices();speechSynthesis.onvoiceschanged=loadVoices}catch(e){}
 $('voice').onchange=e=>{S.voice=e.target.value;speak('This is how the coach will sound.')};
@@ -627,14 +629,14 @@ $('skip').onchange=e=>{if(S.setup)S.setup.skip=e.target.checked};
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||/^(TEXTAREA|SELECT|INPUT)$/.test(e.target.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
   const k=e.key.toLowerCase();
-  if(S.over&&k==='n')newHand();
+  if(S.over&&k==='n')dealNext();
   else if(S.waitHuman){if(k==='f')human('fold');else if(k==='c')human('call');else if(k==='r'&&!$('bRaise').hidden)human('raise',+$('rAmt').value)}
 });
 
 /* Finished hands sent by Screen Recognition (see HANDS-FORMAT.md) */
 const RV={hands:[],open:null,done:new Map()};
 const cardNo=c=>'23456789TJQKA'.indexOf(c[0])+13*'shdc'.indexOf(c[1]);
-const money=n=>(n<0?'-$':'+$')+Math.abs(n).toLocaleString();
+const money=n=>n?(n<0?'-$':'+$')+Math.abs(n).toLocaleString():'even';
 function reviewHand(h){
   const me=h.players.find(p=>p.hero);
   if(h.unclear.length||!me||!me.cards)return {why:h.unclear.join(' ')||'Your cards are missing.'};
@@ -719,7 +721,7 @@ async function fetchHands(){
     if(JSON.stringify(got.map(h=>h.id))!==JSON.stringify(RV.hands.map(h=>h.id))){RV.hands=got;renderReview()}
   }catch(e){}
 }
-if(location.hostname==='127.0.0.1'){$('review').hidden=false;renderReview();fetchHands();setInterval(fetchHands,3000)}
+if(location.hostname==='127.0.0.1'){S.recorded=true;$('review').hidden=false;renderReview();fetchHands();setInterval(fetchHands,3000)}
 
 function start(d){
   d=d||{};

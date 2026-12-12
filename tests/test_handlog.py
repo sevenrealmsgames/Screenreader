@@ -62,3 +62,12 @@ def test_starting_in_the_middle_of_a_hand_is_a_gap():
     assert log.gap
     log.see(["Hand 8", "Dev wins $15. Everyone else folded."])
     assert not log.gap
+
+
+def test_end_of_the_last_hand_is_kept_when_the_next_is_dealt_at_once():
+    log = HandLog()
+    log.see(["Rosa folds.", "You fold.", "Hand 4"])
+    log.see(["Hand 5", "Dev wins $15. Everyone else folded.", "Rosa folds.", "You fold."])
+    assert log.events == [("hand", 5)]
+    assert log.previous == [("hand", 4), ("fold", "You"), ("fold", "Rosa"),
+                            ("win", "Dev", 15, None)]

@@ -21,7 +21,7 @@ class HandRecorder:
     a message when something went wrong.
     """
 
-    def __init__(self, take, make_watcher, on_hand, on_note, every=.35):
+    def __init__(self, take, make_watcher, on_hand, on_note, every=.2):
         self._take, self._make_watcher = take, make_watcher
         self._on_hand, self._on_note, self._every = on_hand, on_note, every
         self._stopping = threading.Event()
@@ -30,10 +30,11 @@ class HandRecorder:
     def start(self):
         self._thread.start()
 
-    def stop(self):
+    def stop(self, wait=False):
+        """Stop looking. A hand that just ended is still read and passed on."""
         self._stopping.set()
-        if threading.current_thread() is not self._thread:
-            self._thread.join(timeout=10)
+        if wait:
+            self._thread.join(timeout=15)
 
     def _run(self):
         try:
@@ -59,3 +60,4 @@ class HandRecorder:
             elif misses == MISSES and seen is not False:
                 seen = False
                 self._on_note("lost")
+        watcher.finish()

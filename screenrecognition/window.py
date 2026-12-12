@@ -17,7 +17,7 @@ class MainWindow(QMainWindow):
     # The number says which choice it belongs to, so old ones can be ignored.
     _sharing_ready = Signal(int, object)
     _sharing_stopped = Signal(int, str)
-    _hand_finished = Signal(object)
+    _hand_saved = Signal(str)
     _recorder_said = Signal(str)
 
     def __init__(self, settings, pictures, open_source, hands, coach_url, make_watcher):
@@ -82,7 +82,7 @@ class MainWindow(QMainWindow):
         self.folder_button.clicked.connect(self._open_folder)
         self._sharing_ready.connect(self._shared)
         self._sharing_stopped.connect(self._stopped)
-        self._hand_finished.connect(self._save_hand)
+        self._hand_saved.connect(self.last_hand.setText)
         self._recorder_said.connect(self._recorder_note)
 
         self._timer = QTimer(self)
@@ -159,7 +159,7 @@ class MainWindow(QMainWindow):
             self.status.setText("Getting ready to read the table…")
             self._recorder = HandRecorder(
                 lambda: take_picture(self._source, self.box), self._make_watcher,
-                self._hand_finished.emit, self._recorder_said.emit)
+                self._save_hand, self._recorder_said.emit)
             self._recorder.start()
         elif self._recorder:
             self._recorder.stop()
@@ -176,12 +176,13 @@ class MainWindow(QMainWindow):
         }.get(note, note))
 
     def _save_hand(self, hand):
+        # Runs on the recorder's thread, so closing the window can't lose a hand.
         try:
             self.hands.save(hand)
         except OSError as error:
-            self.status.setText(f"Couldn't save the hand: {error.strerror or error}")
-            return
-        self.last_hand.setText(f"{summary(hand)}. Saved and sent to the coach.")
+            self._hand_saved.emit(f"Couldn't save the hand: {error.strerror or error}")
+        else:
+            self._hand_saved.emit(f"{summary(hand)}. Saved and sent to the coach.")
 
     def _capture(self):
         picture = take_picture(self._source, self.box)
@@ -201,5 +202,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._timer.stop()
+        recorder = self._recorder
         self._close_source()
+        if recorder:
+            recorder.stop(wait=True)
         super().closeEvent(event)

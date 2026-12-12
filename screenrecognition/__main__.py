@@ -1,4 +1,5 @@
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PySide6.QtGui import QIcon
@@ -20,8 +21,8 @@ def make_watcher(on_hand):
     from .table.screen import CoachScreen
     from .table.watcher import TableWatcher
     screen = CoachScreen()
-    screen.reader()
-    return TableWatcher(screen, on_hand)
+    screen.log_reader(), screen.table_reader()
+    return TableWatcher(screen, on_hand, ThreadPoolExecutor(1))
 
 
 def main():

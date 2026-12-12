@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
@@ -48,3 +49,16 @@ def test_other_pictures_have_no_coach_in_them():
     other = Image.new("RGB", (1200, 800), "white")
     ImageDraw.Draw(other).text((100, 100), "Hand log of my ship", fill="black", font_size=40)
     assert CoachScreen().look(other) is None
+
+
+@pytest.mark.parametrize("size", range(16, 64, 3))
+def test_dealer_button_is_found_at_any_size(size):
+    from screenrecognition.table.screen import View
+    felt = Image.new("RGB", (900, 500), (8, 23, 16))
+    draw = ImageDraw.Draw(felt)
+    x, y = 400 + size * 3, 200 - size // 2
+    draw.ellipse((x, y, x + size, y + size), fill="white")
+    draw.text((x + size / 2, y + size / 2), "D", fill="black", anchor="mm", font_size=size // 2)
+    draw.rectangle((100, 100, 100 + size, 100 + size), fill="white")  # not round
+    names = {"Rosa": (400, 210, size), "Dev": (120, 120, size), "Mika": (780, 210, size)}
+    assert View._dealer(np.asarray(felt), names) == "Rosa"

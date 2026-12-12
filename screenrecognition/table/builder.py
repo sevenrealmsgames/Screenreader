@@ -23,7 +23,6 @@ class FinalTable:
     board: list
     pot: int | None
     seats: dict = field(default_factory=dict)
-    places: dict = field(default_factory=dict)  # where each name is in the picture
 
 
 def _positions(names, dealer):

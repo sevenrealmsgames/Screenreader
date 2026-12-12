@@ -26,6 +26,9 @@ class Watcher:
         self.before = colour
         return colour != (0, 0, 0)
 
+    def finish(self):
+        pass
+
 
 def wait_for(check):
     for _ in range(300):

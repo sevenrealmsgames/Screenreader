@@ -94,6 +94,7 @@ class HandLog:
     def __init__(self):
         self.events = []
         self.gap = False  # True when some lines of this hand were never seen
+        self.previous = []  # the hand before this one, with any lines that came late
 
     def see(self, lines):
         """Take in the panel's lines, read from top to bottom."""
@@ -107,9 +108,18 @@ class HandLog:
         heads = [i for i, event in enumerate(seen) if event[0] == "hand"]
         if heads:
             # The start of the hand is in view, so this is all of it so far.
-            seen = seen[heads[-1]:]
-            if self.events[:1] != seen[:1] or self.gap or len(seen) >= len(self.events):
+            older, seen = seen[:heads[-1]], seen[heads[-1]:]
+            if self.events[:1] != seen[:1]:
+                self._add(older[heads[-2]:] if len(heads) > 1 else older)
+                self.previous, self.events, self.gap = self.events, seen, False
+            elif self.gap or len(seen) >= len(self.events):
                 self.events, self.gap = seen, False
+        else:
+            self._add(seen)
+
+    def _add(self, seen):
+        if seen[:1] == self.events[:1] and len(seen) >= len(self.events):
+            self.events = seen
             return
         # The oldest line may be cut off by the panel's edge, so also try without it.
         for part in (seen, seen[1:]):

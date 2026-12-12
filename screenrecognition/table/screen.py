@@ -24,10 +24,10 @@ class TextReader:
     def __init__(self):
         from rapidocr import RapidOCR
         logging.getLogger("RapidOCR").setLevel(logging.WARNING)
-        # Half the processor at most, so the game and the rest stay smooth.
+        # Not the whole processor, so the game and everything else stay smooth.
         self._engine = RapidOCR(params={
             "Global.log_level": "warning",
-            "EngineConfig.onnxruntime.intra_op_num_threads": 4})
+            "EngineConfig.onnxruntime.intra_op_num_threads": 3})
 
     def lines(self, pictures):
         """Read pictures that hold one line of text each."""
@@ -67,15 +67,23 @@ def _panels(picture):
 
 
 class CoachScreen:
-    def __init__(self, reader=None):
-        self._reader = reader
+    """Uses two text readers, so that reading a finished table in the background
+    never delays following the log of the next hand."""
+
+    def __init__(self):
+        self._log_reader = self._table_reader = None
         self._heading = None  # what the words "Hand log" look like, once found
         self._known = {}      # lines already read, so each is only read once
 
-    def reader(self):
-        if self._reader is None:
-            self._reader = TextReader()
-        return self._reader
+    def log_reader(self):
+        if self._log_reader is None:
+            self._log_reader = TextReader()
+        return self._log_reader
+
+    def table_reader(self):
+        if self._table_reader is None:
+            self._table_reader = TextReader()
+        return self._table_reader
 
     def look(self, image):
         """Returns a View of the coach's table, or None if its log isn't in sight."""
@@ -97,7 +105,7 @@ class CoachScreen:
                         part.astype(int) - self._heading).mean() < 6:
                     return panel
         order = list(tops)
-        texts = self.reader().lines(
+        texts = self.log_reader().lines(
             [_padded(picture, tops[panel]) for panel in order]) if order else []
         for panel, text in zip(order, texts):
             if re.fullmatch(r"\W*Hand\s*log\W*", text, re.I):
@@ -111,7 +119,7 @@ class CoachScreen:
         new = {k: p for k, p in zip(keys, pictures) if k not in self._known}
         if len(self._known) > 400:
             self._known = {k: v for k, v in self._known.items() if k in keys}
-        self._known.update(zip(new, self.reader().lines(list(new.values()))))
+        self._known.update(zip(new, self.log_reader().lines(list(new.values()))))
         return [self._known[k] for k in keys]
 
 
@@ -160,7 +168,7 @@ class View:
     def read_table(self):
         """Read everything on the felt. Only worth doing once a hand is over."""
         area = self._felt()
-        texts = self._screen.reader().find(area)
+        texts = self._screen.table_reader().find(area)
         names = {}
         for text, x, y, w, h in texts:
             close = difflib.get_close_matches(text.strip(" .,"), PLAYERS, 1, .7)
@@ -172,16 +180,7 @@ class View:
         seats = {name: Seat(self._chips(texts, at), cards.get(name))
                  for name, at in names.items()}
         return FinalTable(dealer=self._dealer(area, names), board=cards.get("board", []),
-                          pot=_whole_number(pot[1]) if pot else None, seats=seats,
-                          places={"size": area.shape, "names": names})
-
-    def read_start(self, places):
-        """Just the dealer and your cards, from names found in a later look."""
-        area = self._felt()
-        if area.shape != places.get("size"):
-            return None, None
-        names = places["names"]
-        return self._dealer(area, names), self._cards(area, names).get("You")
+                          pot=_whole_number(pot[1]) if pot else None, seats=seats)
 
     def _felt(self):
         log_x = self._log[0]
@@ -209,7 +208,8 @@ class View:
             x, y, w, h = cv2.boundingRect(outline)
             if w < 12 or not .85 < w / h < 1.18:
                 continue
-            if not .7 < cv2.contourArea(outline) / (w * h) < .86:  # a circle
+            filled = cv2.drawContours(np.zeros((h, w), np.uint8), [outline - (x, y)], -1, 1, -1)
+            if not .7 < filled.mean() < .86:  # a circle fills 79% of its box
                 continue
             # The button sits on the top right corner of its seat.
             near = {name: (x + w / 2 - sx) + abs(y + h / 2 - sy)
@@ -223,7 +223,7 @@ class View:
         boxes = find_cards(area)
         faces = [area[y:y + h, x:x + w] for x, y, w, h in boxes]
         corners = [rank_picture(face) for face in faces]
-        read = iter(self._screen.reader().lines([c for c in corners if c is not None]))
+        read = iter(self._screen.table_reader().lines([c for c in corners if c is not None]))
         out = {}
         for (x, y, w, h), face, corner in zip(boxes, faces, corners):
             rank, suit = rank_of(next(read)) if corner is not None else None, suit_of(face)
