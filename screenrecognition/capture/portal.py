@@ -5,7 +5,9 @@ through its "portal", which shows the user a dialog to choose what to share.
 Ubuntu then sends a live video of only that window or screen.
 """
 
+import ctypes
 import itertools
+import struct
 import threading
 
 import gi
@@ -28,12 +30,45 @@ REMEMBER_UNTIL_REVOKED = 2
 def sample_to_image(sample):
     """Turn one video picture into an ordinary image, without window padding."""
     caps = Gst.Caps.from_string("video/x-raw,format=RGBx")
-    done = GstVideo.video_convert_sample(sample, caps, 2 * Gst.SECOND)
+    done = GstVideo.video_convert_sample(_drop_empty_crop(sample), caps, 2 * Gst.SECOND)
     shape = done.get_caps().get_structure(0)
     size = shape.get_value("width"), shape.get_value("height")
     buf = done.get_buffer()
     data = buf.extract_dup(0, buf.get_size())
     return Image.frombytes("RGB", size, data, "raw", "RGBX", size[0] * 4, 1)
+
+
+class LatestPicture:
+    """The newest picture from the video, converted only when it's a new one."""
+
+    def __init__(self, sink):
+        self._sink = sink
+        self._sample = None  # kept, so its address can't be reused by a new one
+        self._image = None
+
+    def get(self):
+        sample = self._sink.get_property("last-sample")
+        if sample is not None and (
+                self._sample is None or hash(sample) != hash(self._sample)):
+            self._image = sample_to_image(sample)
+            self._sample = sample
+        return self._image
+
+
+def _drop_empty_crop(sample):
+    """Live video marks "no padding to remove" as a 0 by 0 crop, which the
+    converter would take literally and fail on. Remove that mark."""
+    kind = GstVideo.video_crop_meta_api_get_type()
+    buf = sample.get_buffer()
+    crop = buf.get_meta(kind)
+    # GstVideoCropMeta is a 16-byte header, then x, y, width and height.
+    # Python can't read those fields by name.
+    if crop is None or all(struct.unpack("2I", ctypes.string_at(hash(crop) + 24, 8))):
+        return sample
+    copy = buf.copy_region(
+        Gst.BufferCopyFlags.MEMORY | Gst.BufferCopyFlags.META, 0, buf.get_size())
+    copy.remove_meta(copy.get_meta(kind))
+    return Gst.Sample.new(copy, sample.get_caps(), None, None)
 
 
 def read_options(restore_token):
@@ -64,7 +99,7 @@ class PortalSource:
         self._on_stopped = on_stopped
         self._session = None
         self._pipeline = None
-        self._sink = None
+        self._picture = None
         self._finished = False
         self._context = GLib.MainContext.new()
         self._loop = GLib.MainLoop.new(self._context, False)
@@ -73,9 +108,8 @@ class PortalSource:
     # --- used by the rest of the program
 
     def latest(self):
-        sink = self._sink
-        sample = sink.get_property("last-sample") if sink else None
-        return None if sample is None else sample_to_image(sample)
+        picture = self._picture
+        return picture.get() if picture else None
 
     def close(self):
         self._context.invoke_full(GLib.PRIORITY_DEFAULT, self._finish, None)
@@ -157,7 +191,7 @@ class PortalSource:
         bus.add_signal_watch()
         bus.connect("message::error", self._broke)
         bus.connect("message::eos", lambda *_: self._finish("Sharing was stopped."))
-        self._sink = self._pipeline.get_by_name("sink")
+        self._picture = LatestPicture(self._pipeline.get_by_name("sink"))
         self._pipeline.set_state(Gst.State.PLAYING)
         self._on_ready(results.get("restore_token"))
 
@@ -168,7 +202,7 @@ class PortalSource:
         if self._finished:
             return False
         self._finished = True
-        self._sink = None
+        self._picture = None
         if self._pipeline:
             self._pipeline.set_state(Gst.State.NULL)
         if self._session:
