@@ -150,12 +150,13 @@ def _fives(amount):
 
 
 def advise(hole, board, opponents, bet, chips, pot, current, least, tries=1500, rng=random,
-           reads=None):
+           reads=None, big=BIG_BLIND, to_come=0):
     """What the coach would do. `current` is the bet to match, `bet` what this player
     has in already, and `least` the smallest raise. Amounts are totals for the street.
 
     Without `reads` this is exactly the practice table's coach. With them, it allows
-    for how people have bet and is readier to raise good hands.
+    for how people have bet and is readier to raise good hands. `to_come` is what the
+    others would still add by calling: winning against all of them pays that as well.
     """
     chance = equity(hole, board, opponents, tries, rng, reads)
     fair = 1 / (opponents + 1)
@@ -163,8 +164,10 @@ def advise(hole, board, opponents, bet, chips, pot, current, least, tries=1500, 
     if not reads:
         bet_from, raise_from = max(.5, fair * 1.7), max(.55, fair * 2)
     owe = min(current - bet, chips)
-    price = owe / (pot + owe) if owe > 0 else 0
-    facing = owe > 0 and current > (BIG_BLIND if not board else 0)
+    price = owe / (pot + owe + (to_come if reads else 0)) if owe > 0 else 0
+    if reads and not board:
+        price *= 1.15  # someone may yet raise
+    facing = owe > 0 and current > (big if not board else 0)
     need = min(.95, price + (.04 if facing and not reads else 0)) if owe > 0 else 0
     most = bet + chips
 
@@ -174,7 +177,7 @@ def advise(hole, board, opponents, bet, chips, pot, current, least, tries=1500, 
     to = 0
     if owe <= 0:
         if chance > bet_from:
-            move, to = "raise", allowed(_fives(max(BIG_BLIND, pot * .6)))
+            move, to = "raise", allowed(_fives(max(big, pot * .6)))
         else:
             move = "check"
     elif chance > need and chance > raise_from and chips > owe:

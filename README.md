@@ -61,6 +61,9 @@ bluffs and big bets** adds the odd surprise, and can be turned off. The practice
 
 Hands deal themselves after a few seconds. Anyone can pause that or deal sooner.
 
+The blinds start at 5 and 10 and go up every 10 hands, as far as 50 and 100. Anyone can
+raise, lower or fix them. The coach allows for their size.
+
 Keys: F fold, C check or call, R raise, Space do what the coach says, W wait, H hear
 it again. Everyone sees a "Coach helping" badge on helped seats.
 

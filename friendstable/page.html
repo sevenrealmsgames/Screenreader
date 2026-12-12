@@ -94,6 +94,9 @@ kbd{border:1px solid #3b6b52;border-radius:5px;padding:0 6px;background:#0a1d14}
  <section class="panel stack"><h2>Table</h2>
   <div id="wifi" hidden><p class="note">Friends on your Wi-Fi can join at:</p><b id="wifiUrl" style="overflow-wrap:anywhere"></b></div>
   <div class="row"><button id="computer" class="plain">Add a computer player</button><button id="fewer" class="plain">Remove one</button></div>
+  <p class="note" id="blindText"></p>
+  <div class="row"><button id="blindUp" class="plain">Raise the blinds</button><button id="blindDown" class="plain">Lower them</button></div>
+  <label class="tick"><input type="checkbox" id="rising"> Blinds go up every 10 hands</label>
   <button id="leave" class="plain">Leave the table</button>
  </section>
 </aside>
@@ -197,7 +200,9 @@ function draw(){
     const cards=el('div','cards');if(!p.folded||p.me)p.cards.forEach(c=>cards.append(cardEl(c)));
     s.append(cards,el('div','','$'+p.chips.toLocaleString()),el('div','last',p.waiting&&v.hand?'Next hand':p.last));$('felt').append(s);
   });
-  $('pot').textContent='Pot $'+v.pot.toLocaleString();$('street').textContent=v.hand?v.street:'Waiting to start';
+  $('pot').textContent='Pot $'+v.pot.toLocaleString();$('street').textContent=v.hand?`${v.street} · blinds $${v.blinds.now.join(' and $')}`:'Waiting to start';
+  const bl=v.blinds,due=bl.next[1]!==bl.now[1];$('rising').checked=bl.rising;
+  $('blindText').textContent=`Blinds are $${bl.now.join(' and $')}.`+(due?` Next hand: $${bl.next.join(' and $')}.`:bl.rising&&bl.left!=null?` They go up in ${bl.left||1} ${bl.left>1?'hands':'hand'}.`:'');
   $('board').replaceChildren(...[0,1,2,3,4].map(i=>cardEl(v.board[i])));
   $('log').replaceChildren(...[...v.events].reverse().slice(0,40).map(e=>el('li','',e.short||e.text)));
   const a=v.ask,c=v.coach;
@@ -242,6 +247,8 @@ const doGo=()=>{if(view&&view.coach){hush();post('go')}},doHold=()=>{if(view&&vi
 $('fold').onclick=()=>move('fold');$('call').onclick=()=>move('call');$('raise').onclick=doRaise;$('amount').oninput=raiseText;
 $('go').onclick=doGo;$('hold').onclick=doHold;$('deal').onclick=()=>post('deal');$('auto').onclick=()=>post('auto',{on:!view.auto});
 $('computer').onclick=()=>post('computer');$('fewer').onclick=()=>post('fewer');
+$('blindUp').onclick=()=>post('blinds',{up:true});$('blindDown').onclick=()=>post('blinds',{up:false});
+$('rising').onchange=e=>post('rising',{on:e.target.checked});
 $('leave').onclick=async()=>{hush();await post('leave');seat=null;store.set('seat',null);view={...view,version:''};location.reload()};
 addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||e.target.type==='text'||!view||!view.joined)return;

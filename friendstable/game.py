@@ -9,9 +9,11 @@ import secrets
 import time
 
 from . import poker
-from .poker import BIG_BLIND, describe, evaluate, in_words, name
+from .poker import describe, evaluate, in_words, name
 
-SMALL_BLIND, START = 5, 1000
+START = 1000
+BLINDS = [(5, 10), (10, 20), (15, 30), (25, 50), (50, 100)]
+HANDS_A_LEVEL = 10      # how many hands before the blinds go up by themselves
 SEATS = 6
 AWAY_SECONDS = 90       # an unanswered turn is checked or folded after this long
 HELP_SECONDS = (5, 60)  # how long the coach may wait before playing
@@ -60,6 +62,8 @@ class Table:
         self.players, self.events = [], []
         self.version = 0
         self.hand, self.over = 0, True
+        self.small, self.big = BLINDS[0]
+        self.level, self.level_hands, self.rising = 0, 0, True
         self._dealer = None
         self._event = 0
         self.auto = False     # whether hands deal themselves
@@ -69,7 +73,7 @@ class Table:
 
     def _clear(self):
         self.run, self.board, self.street = [], [], 0
-        self.current, self.least = 0, BIG_BLIND
+        self.current, self.least = 0, self.big
         self.turn, self.plan = None, None
         self._to_act, self._since, self._next = [], 0.0, None
 
@@ -172,6 +176,7 @@ class Table:
         self._listening.clear()
         self.hand, self.over = self.hand + 1, False
         self._say(f"Hand {self.hand}.")
+        self._set_blinds()
         for player in self.players:
             if player.chips <= 0:
                 player.chips = START
@@ -189,13 +194,35 @@ class Table:
         order = seats[at + 1:] + seats[:at + 1]
         if len(seats) == 2:
             order.reverse()  # with two players, the dealer posts the small blind
-        for player, blind, word in ((order[0], SMALL_BLIND, "small"),
-                                    (order[1], BIG_BLIND, "big")):
+        for player, blind, word in ((order[0], self.small, "small"),
+                                    (order[1], self.big, "big")):
             self._put(player, blind)
             player.last = f"{word.capitalize()} blind"
-        self.current = BIG_BLIND
+        self.current = self.least = self.big
         self._to_act = [p for p in order[2:] + order[:2] if p.can_act]
         self._next_turn()
+
+    def _set_blinds(self):
+        if self.rising and self.level_hands >= HANDS_A_LEVEL and self.level < len(BLINDS) - 1:
+            self.level += 1
+            self.level_hands = 0
+        self.level_hands += 1
+        if (self.small, self.big) != BLINDS[self.level]:
+            way = "up" if BLINDS[self.level][1] > self.big else "down"
+            self.small, self.big = BLINDS[self.level]
+            self._say(f"The blinds go {way} to {self.small} and {self.big}.")
+
+    def change_blinds(self, token, step):
+        """Move the blinds up or down a level, from the next hand."""
+        self._player(token)
+        self.level = max(0, min(len(BLINDS) - 1, self.level + (1 if step > 0 else -1)))
+        self.level_hands = 0
+        self._changed()
+
+    def raise_blinds(self, token, on):
+        self._player(token)
+        self.rising, self.level_hands = bool(on), 0
+        self._changed()
 
     def act(self, token, move, to=None):
         player = self._player(token)
@@ -286,7 +313,7 @@ class Table:
                 strength -= 1
             player.raises += 1
         elif move in ("call", "check") and self.current - player.bet > 0:
-            strength = 2 if later or self.current > BIG_BLIND else 1
+            strength = 2 if later or self.current > self.big else 1
         player.read[later] = max(player.read[later], min(6, strength))
 
     @staticmethod
@@ -319,7 +346,7 @@ class Table:
             player.bet = 0
             if player.can_act:
                 player.last = ""
-        self.current, self.least = 0, BIG_BLIND
+        self.current, self.least = 0, self.big
         self.street += 1
         self.board = self.run[:self.street + 2]
         new = self.board if self.street == 1 else self.board[-1:]
@@ -416,7 +443,9 @@ class Table:
                               # One step less than the bets suggest. People bluff, and being
                               # less easily scared did as well or better over many hands.
                               reads=[tuple(max(1, r - 1) for r in p.read) for p in others],
-                              **how)
+                              big=self.big,
+                              to_come=sum(min(max(0, self.current - p.bet), p.chips)
+                                          for p in others), **how)
         if player.fun:
             self._have_fun(player, others, advice)
         strong = [p.name for p in others if max(p.read) >= 3]
@@ -475,7 +504,7 @@ class Table:
             return self._move(player, "check")
         if strength > 1.9 - bold * .3 and luck < .35 + bold * .4 and player.chips > owe:
             return self._move(player, "raise", size(.7 + luck * .3))
-        cheap = self.street == 0 and owe <= BIG_BLIND and luck < loose * .5
+        cheap = self.street == 0 and owe <= self.big and luck < loose * .5
         if chance + loose * .12 >= owe / (pot + owe) * (1 - loose * .25) or cheap:
             return self._move(player, "call")
         return self._move(player, "fold")
@@ -513,6 +542,10 @@ class Table:
                 "coach": None}
         deals_at = self._deals_at()
         view["auto"] = self.auto
+        view["blinds"] = {"now": [self.small, self.big], "next": list(BLINDS[self.level]),
+                          "rising": self.rising,
+                          "left": max(0, HANDS_A_LEVEL - self.level_hands)
+                          if self.level < len(BLINDS) - 1 else None}
         view["deals_in"] = (None if deals_at is None or self._listening
                             else max(0, round(deals_at - self._clock(), 1)))
         if me and me is self.turn:

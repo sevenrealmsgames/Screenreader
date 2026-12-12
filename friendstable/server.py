@@ -175,6 +175,8 @@ class FriendsServer:
                                        bool(asked.get("fun", True))),
             "auto": lambda: table.deal_by_itself(seat, bool(asked.get("on"))),
             "listening": lambda: table.listening(seat, bool(asked.get("on"))),
+            "blinds": lambda: table.change_blinds(seat, 1 if asked.get("up") else -1),
+            "rising": lambda: table.raise_blinds(seat, bool(asked.get("on"))),
             "computer": lambda: table.add_computer(seat),
             "fewer": lambda: table.remove_computer(seat),
             "leave": lambda: table.leave(seat),

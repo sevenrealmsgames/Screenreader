@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from friendstable.game import AWAY_SECONDS, NEXT_HAND_SECONDS, Refused, Table
+from friendstable.game import AWAY_SECONDS, BLINDS, NEXT_HAND_SECONDS, Refused, Table
 from friendstable import poker
 from friendstable.poker import card
 
@@ -553,3 +553,100 @@ def test_good_pairs_are_not_scared_off_by_a_small_raise():
     table.act(a, "raise", 35)
     table.tick()
     assert table.plan["move"] in ("call", "raise")
+
+
+# --- first to act at a full table
+
+
+def first_to_act(hole, big=10):
+    table, seats, clock = make(*"ABCDEF", advise=poker.advise)
+    table.level = [b for _, b in BLINDS].index(big)
+    for player in table.players:
+        player.chips = 100 * big
+    deal(table, clock)
+    player = table.turn
+    player.hole, player.fun = [card(c) for c in hole.split()], False
+    return table._ask(player, rng=random.Random(5), tries=3000)["move"]
+
+
+@pytest.mark.parametrize("hole", ["Ah Jd", "Qs Qh", "Js Jh", "Th Td", "Ks Qs", "Ad Kc"])
+def test_good_hands_are_played_when_first_to_act(hole):
+    assert first_to_act(hole) in ("call", "raise")
+
+
+@pytest.mark.parametrize("hole", ["7h 2d", "Qd 6c", "9s 4h", "Jc 3d"])
+def test_poor_hands_still_fold_when_first_to_act(hole):
+    assert first_to_act(hole) == "fold"
+
+
+@pytest.mark.parametrize("hole", ["Ah Jd", "Qs Qh", "7h 2d", "Qd 6c"])
+def test_coach_plays_the_same_way_when_the_blinds_are_bigger(hole):
+    assert first_to_act(hole, big=100) == first_to_act(hole, big=10)
+
+
+# --- blinds going up
+
+
+def play_out(table, clock):
+    while not table.over:
+        if table.turn:
+            table.act(table.turn.token, "fold")
+        else:
+            run(table, clock, .25)
+
+
+def test_blinds_go_up_every_ten_hands_and_everyone_is_told():
+    table, (a, b), clock = make("Ann", "Bob")
+    seen = []
+    for _ in range(45):
+        table.deal(a)
+        seen.append((table.small, table.big))
+        assert sorted(p.bet for p in table.players) == [table.small, table.big]
+        play_out(table, clock)
+        for player in table.players:
+            player.chips = 1000
+    assert [seen[i] for i in (0, 9, 10, 20, 30, 40, 44)] == [
+        (5, 10), (5, 10), (10, 20), (15, 30), (25, 50), (50, 100), (50, 100)]
+    assert any("The blinds go up to 50 and 100." == e["text"] for e in table.events)
+
+
+def test_smallest_raise_follows_the_blinds():
+    table, (a, b), clock = make("Ann", "Bob")
+    table.change_blinds(a, 1)
+    table.deal(a)
+    assert (table.big, table.view(a)["ask"]["low"]) == (20, 40)
+
+
+def test_blinds_can_be_changed_by_hand_from_the_next_hand():
+    table, (a, b), clock = make("Ann", "Bob")
+    deal(table, clock)
+    for _ in range(9):
+        table.change_blinds(a, 1)
+    assert table.big == 10 and table.view(a)["blinds"]["next"] == [50, 100]
+    play_out(table, clock)
+    table.deal(b)
+    assert table.big == 100
+    for _ in range(9):
+        table.change_blinds(b, -1)
+    play_out(table, clock)
+    table.deal(b)
+    assert table.big == 10
+
+
+def test_rising_blinds_can_be_turned_off():
+    table, (a, b), clock = make("Ann", "Bob")
+    table.raise_blinds(a, False)
+    for _ in range(25):
+        table.deal(a)
+        play_out(table, clock)
+    assert table.big == 10
+
+
+def test_coach_is_told_the_blinds():
+    table, (a, b), clock = make("Ann", "Bob")
+    table.change_blinds(a, 1)
+    told = {}
+    table._advise = lambda *args, **how: told.update(how) or dict(CALL)
+    table.deal(a)
+    table._ask(table.turn)
+    assert told["big"] == 20
