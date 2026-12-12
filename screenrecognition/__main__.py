@@ -9,6 +9,7 @@ from .capture import open_source
 from .coachlink import CoachLink
 from .handstore import HandStore
 from .settings import Settings
+from .speaker import make_speaker
 from .store import CaptureStore
 from .window import MainWindow
 
@@ -31,7 +32,8 @@ def main():
     app.setDesktopFileName("screen-recognition")
     app.setWindowIcon(QIcon(str(HERE / "icon.svg")))
     hands = HandStore(DATA / "hands")
-    coach = CoachLink(HERE.parent / "coach" / "index.html", hands)
+    coach = CoachLink(HERE.parent / "coach" / "index.html", hands,
+                      speaker=make_speaker())
     coach.start()
     window = MainWindow(Settings(DATA / "settings.json"), CaptureStore(DATA / "pictures"),
                         open_source, hands, coach.url, make_watcher)

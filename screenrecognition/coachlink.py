@@ -1,7 +1,7 @@
 """Shows the coach in a web browser and hands it the finished hands.
 
-This is a tiny web server that only this PC can reach. It serves two things,
-the coach's page and the list of hands, and nothing else.
+This is a tiny web server that only this PC can reach. It serves the coach's
+page and the list of hands, and reads advice aloud when the page asks.
 """
 
 import json
@@ -13,13 +13,17 @@ PORT = 47823  # an uncommon number, so other programs are unlikely to use it
 
 
 class CoachLink:
-    def __init__(self, page, store, port=PORT):
+    def __init__(self, page, store, port=PORT, speaker=None):
         self._page, self._store = Path(page), store
+        self._speaker = speaker
         link = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 link._answer(self)
+
+            def do_POST(self):
+                link._speak(self)
 
             def log_message(self, *args):
                 pass
@@ -49,6 +53,8 @@ class CoachLink:
             kind, body = "text/html; charset=utf-8", self._page.read_bytes()
         elif path == "/hands.json":
             kind, body = "application/json", json.dumps(self._store.latest()).encode()
+        elif path == "/voice.json":
+            kind, body = "application/json", json.dumps(bool(self._speaker)).encode()
         else:
             return request.send_error(404)
         request.send_response(200)
@@ -57,3 +63,27 @@ class CoachLink:
         request.send_header("Cache-Control", "no-store")
         request.end_headers()
         request.wfile.write(body)
+
+    def _speak(self, request):
+        # Browsers don't let other websites send this header here, so only the
+        # coach's own page can make this PC talk.
+        if request.headers.get("Host") != self._name or not request.headers.get("X-Coach"):
+            return request.send_error(403)
+        if request.path != "/say" or not self._speaker:
+            return request.send_error(404)
+        try:
+            size = int(request.headers.get("Content-Length", 0))
+            if not 0 < size <= 4000:
+                raise ValueError("wrong size")
+            asked = json.loads(request.rfile.read(size))
+            text, rate = asked["text"], float(asked.get("rate", 1))
+            if not isinstance(text, str):
+                raise TypeError("text expected")
+        except (ValueError, TypeError, KeyError):
+            return request.send_error(400)
+        if asked.get("stop"):
+            self._speaker.stop()
+        if text:
+            self._speaker.say(text, rate)
+        request.send_response(204)
+        request.end_headers()

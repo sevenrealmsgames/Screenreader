@@ -29,6 +29,8 @@ Closing the window while recording leaves it running in the tray.
   the page out with Ctrl and −. Reviews still appear in the copy, not there.
 - Keep the window wide enough that the log sits beside the table, and don't
   minimise it.
+- Tick **Read advice aloud** in the coach to hear it. If the browser has no voices,
+  Screen Recognition speaks instead with Ubuntu's own voice.
 - It records **finished** hands only, and never clicks or plays.
 - Anything it can't read is marked unclear, never guessed. Unclear hands are
   listed but not reviewed.

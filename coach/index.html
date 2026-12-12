@@ -409,8 +409,14 @@ function showdown(){
   S.msg=msgs.join(' ');msgs.forEach(m=>log(m));endHand();
 }
 function endHand(){S.endedAt=Date.now();S.over=true;S.waitHuman=false;S.turn=-1;render();if(S.msg)later(()=>speak(S.msg,true),300)}
+// When the browser has no voices, Screen Recognition reads aloud with the PC's own.
+const usePc=()=>!!S.pcVoice&&!(window.speechSynthesis&&speechSynthesis.getVoices().length);
+function askPc(d){fetch('say',{method:'POST',headers:{'X-Coach':'1'},body:JSON.stringify(d)}).catch(()=>{})}
+function hush(){try{if(usePc())askPc({text:'',stop:true});else speechSynthesis.cancel()}catch(e){}}
 function speak(t,q){
-  try{if(!S.speak||!window.speechSynthesis||!t)return;if(!q)speechSynthesis.cancel();
+  try{if(!S.speak||!t)return;
+    if(usePc()){askPc({text:t.replace(/\$(\d+)/g,'$1 dollars'),rate:S.rate||1,stop:!q});return}
+    if(!window.speechSynthesis)return;if(!q)speechSynthesis.cancel();
     const u=new SpeechSynthesisUtterance(t.replace(/\$(\d+)/g,'$1 dollars'));
     const v=speechSynthesis.getVoices().find(x=>x.name===S.voice);if(v){u.voice=v;u.lang=v.lang}
     u.rate=S.rate||1;speechSynthesis.speak(u)}catch(e){}
@@ -458,7 +464,7 @@ function advise(p){
 }
 function human(type,to){
   if(!S.waitHuman||S.over)return;
-  try{if(S.speak)speechSynthesis.cancel()}catch(e){}
+  if(S.speak)hush();
   const a=S.advice,did=type==='fold'?'Fold':type==='call'?(a.owe>0?'Call':'Check'):(a.owe>0?'Raise':'Bet');
   S.stats.total++;const same=did===a.rec;if(same)S.stats.agree++;
   const past={Fold:'folded',Call:'called',Check:'checked',Bet:'bet',Raise:'raised'}[did];
@@ -618,7 +624,7 @@ try{loadVoices();speechSynthesis.onvoiceschanged=loadVoices}catch(e){}
 $('voice').onchange=e=>{S.voice=e.target.value;speak('This is how the coach will sound.')};
 $('rate').oninput=e=>{S.rate=+e.target.value};
 $('rate').onchange=()=>speak('This is how fast the coach will talk.');
-$('tts').onchange=e=>{S.speak=e.target.checked;$('vrow').hidden=!S.speak;if(S.speak)speak(S.waitHuman&&!S.hide?adviceWords(S.advice):'Advice will be read aloud.');else try{speechSynthesis.cancel()}catch(x){}};
+$('tts').onchange=e=>{S.speak=e.target.checked;$('vrow').hidden=!S.speak;if(S.speak)speak(S.waitHuman&&!S.hide?adviceWords(S.advice):'Advice will be read aloud.');else hush()};
 $('bSay').onclick=()=>speak(S.waitHuman&&!S.hide?adviceWords(S.advice):S.over?S.msg:adviceWords(S.advice));
 $('bDeal').onclick=applySetup;
 $('say').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();applySetup()}});
@@ -721,7 +727,7 @@ async function fetchHands(){
     if(JSON.stringify(got.map(h=>h.id))!==JSON.stringify(RV.hands.map(h=>h.id))){RV.hands=got;renderReview()}
   }catch(e){}
 }
-if(location.hostname==='127.0.0.1'){S.recorded=true;$('review').hidden=false;renderReview();fetchHands();setInterval(fetchHands,3000)}
+if(location.hostname==='127.0.0.1'){S.recorded=true;fetch('voice.json').then(r=>r.json()).then(v=>{S.pcVoice=v;$('voice').parentElement.hidden=usePc()}).catch(()=>{});$('review').hidden=false;renderReview();fetchHands();setInterval(fetchHands,3000)}
 
 function start(d){
   d=d||{};
