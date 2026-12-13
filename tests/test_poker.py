@@ -109,3 +109,42 @@ def test_aces_before_the_flop_raise_at_a_full_table():
 def test_poor_hands_still_fold_to_a_raise():
     advice = ask("Qs 7h", opp=2, pot=75, current=40, least=30, reads=[(3, 1), (1, 1)])
     assert advice["move"] == "fold"
+
+
+# --- protecting the chips
+
+
+def careful(hole, board="", care=.3, **more):
+    settings = dict(opponents=1, bet=0, chips=1000, pot=300, current=0, least=10, reads=[(2, 2)])
+    return advise(cards(hole), cards(board), rng=random.Random(1), care=care,
+                  **{**settings, **more})
+
+
+def test_one_pair_does_not_call_off_the_whole_stack():
+    shove = dict(pot=1300, current=1000, reads=[(1, 1)])
+    assert careful("Ks 9d", "Kd 8c 4h 2s 6d", care=0, **shove)["move"] == "call"
+    assert careful("9s 8d", "Ad 9c 4h 2s Kd", care=0, **shove)["move"] == "call"
+    assert careful("9s 8d", "Ad 9c 4h 2s Kd", **shove)["move"] == "fold"
+
+
+def test_the_best_hand_still_goes_all_the_way():
+    board = "Kd Kc 4h 4s 2d"
+    assert careful("Ks 4c", board, pot=1300, current=1000)["move"] == "call"
+    assert careful("Ks 4c", board, pot=900)["to"] >= 400
+
+
+def test_cheap_calls_are_not_affected():
+    for hole in ("Ah Jd", "9s 8s", "7h 2d"):
+        small = dict(pot=40, current=10)
+        assert careful(hole, **small)["move"] == careful(hole, care=0, **small)["move"]
+
+
+def test_middling_hands_keep_the_pot_small():
+    big = careful("Ks 9d", "Kd 8c 4h", care=0, pot=900, reads=[(1, 1)], opponents=1)
+    kept = careful("Ks 9d", "Kd 8c 4h", care=.45, pot=900, reads=[(1, 1)], opponents=1)
+    assert big["to"] > 400 and kept["to"] <= 260
+
+
+def test_nearly_out_of_chips_it_still_gambles():
+    short = dict(chips=30, pot=45, current=30)
+    assert careful("Ah 9d", reads=[(1, 1)], **short)["move"] != "fold"

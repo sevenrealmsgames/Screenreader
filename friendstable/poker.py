@@ -150,13 +150,14 @@ def _fives(amount):
 
 
 def advise(hole, board, opponents, bet, chips, pot, current, least, tries=1500, rng=random,
-           reads=None, big=BIG_BLIND, to_come=0):
+           reads=None, big=BIG_BLIND, to_come=0, care=0.0):
     """What the coach would do. `current` is the bet to match, `bet` what this player
     has in already, and `least` the smallest raise. Amounts are totals for the street.
 
     Without `reads` this is exactly the practice table's coach. With them, it allows
     for how people have bet and is readier to raise good hands. `to_come` is what the
     others would still add by calling: winning against all of them pays that as well.
+    `care` is how much surer it must be to risk its whole stack: 0.3 asks for 30% more.
     """
     chance = equity(hole, board, opponents, tries, rng, reads)
     fair = 1 / (opponents + 1)
@@ -170,6 +171,10 @@ def advise(hole, board, opponents, bet, chips, pot, current, least, tries=1500, 
     facing = owe > 0 and current > (big if not board else 0)
     need = min(.95, price + (.04 if facing and not reads else 0)) if owe > 0 else 0
     most = bet + chips
+    # With only a few blinds left, waiting costs as much as gambling.
+    care *= min(1, chips / (15 * big))
+    if owe > 0:
+        need = min(.95, need + care * owe / chips)
 
     def allowed(amount):
         return max(min(current + least, most), min(most, amount))
@@ -184,6 +189,13 @@ def advise(hole, board, opponents, bet, chips, pot, current, least, tries=1500, 
         move, to = "raise", allowed(current + _fives((pot + owe) * .75))
     else:
         move = "call" if chance >= need else "fold"
+    if move == "raise" and care and chance < .5 + care:
+        # Good, but not good enough to build a huge pot with.
+        small = int(bet + max(chips * .25, big))
+        if to > small:
+            to = allowed(small)
+        if to - bet > chips * .5:
+            move, to = ("call" if chance >= need else "fold") if owe > 0 else "check", 0
     percent = round(chance * 100)
     why = f"You win about {percent} percent of the time"
     why += f", and need {round(need * 100)} percent to call {owe}." if owe > 0 else "."

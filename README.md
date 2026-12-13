@@ -56,7 +56,8 @@ Anyone can tick these for their own seat:
   phone**: one buzz is fold, two check or call, three bet or raise, one long all in.
 
 This coach also judges what others may hold from how they bet, how much, and how often
-they usually raise. It never sees hidden cards. **Throw in some
+they usually raise. It never sees hidden cards. **Protect my chips** keeps it out
+of huge pots unless it's very sure. **Throw in some
 bluffs and big bets** adds the odd surprise, and is off unless ticked. The practice table's coach doesn't do this.
 
 Hands deal themselves after a few seconds. Anyone can pause that or deal sooner.

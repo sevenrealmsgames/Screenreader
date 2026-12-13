@@ -88,6 +88,7 @@ kbd{border:1px solid #3b6b52;border-radius:5px;padding:0 6px;background:#0a1d14}
  <section class="panel"><h2>My seat</h2>
   <label class="tick"><input type="checkbox" id="sHelp"> Coach plays for me unless I choose</label>
   <label class="tick"><input type="checkbox" id="sVary"> Change the wait each turn</label>
+  <label class="tick"><input type="checkbox" id="sCare"> Protect my chips</label>
   <label class="tick"><input type="checkbox" id="sFun"> Throw in some bluffs and big bets</label>
   <label class="tick"><input type="checkbox" id="sAsk"> Ask me before going all in</label>
   <label>Coach waits <b id="waitText"></b> seconds <input type="range" id="wait" min="5" max="60" step="1"></label>
@@ -112,7 +113,7 @@ kbd{border:1px solid #3b6b52;border-radius:5px;padding:0 6px;background:#0a1d14}
 const $=id=>document.getElementById(id),code=new URLSearchParams(location.search).get('code');
 const store={get(k,d){try{return JSON.parse(sessionStorage.getItem(k))??d}catch{return d}},set(k,v){try{sessionStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let seat=store.get('seat',null),view=null,heard=0,turnKey='',left=null,leftAt=0;
-const prefs={speak:false,big:false,buzz:false,wait:12,vary:true,askAllIn:false,fun:false,hand:true,...store.get('prefs',{})};
+const prefs={speak:false,big:false,buzz:false,wait:12,vary:true,askAllIn:false,fun:false,careful:true,hand:true,...store.get('prefs',{})};
 const canBuzz='vibrate' in navigator;
 
 async function post(what,data={}){
@@ -224,7 +225,7 @@ function draw(){
   }
   if(c){$('coach').className='panel '+c.move;$('coachWhy').textContent=c.why}
   $('sHelp').checked=me.helped;$('sSpeak').checked=prefs.speak;$('sBig').checked=prefs.big;$('sHand').checked=prefs.hand;$('sBuzz').checked=prefs.buzz;
-  $('sVary').checked=prefs.vary;$('sAsk').checked=prefs.askAllIn;$('sFun').checked=prefs.fun;$('wait').value=prefs.wait;waitText();
+  $('sVary').checked=prefs.vary;$('sAsk').checked=prefs.askAllIn;$('sFun').checked=prefs.fun;$('sCare').checked=prefs.careful;$('wait').value=prefs.wait;waitText();
   show($('wifi'),!!v.wifi);$('wifiUrl').textContent=v.wifi||'';
   count();
 }
@@ -282,9 +283,10 @@ addEventListener('keydown',e=>{
 function pref(k,v){prefs[k]=v;store.set('prefs',prefs);if(k==='speak'&&!v)hush();if(view)draw();if(k==='speak'&&v)say('Reading aloud is on.')}
 $('sSpeak').onchange=e=>pref('speak',e.target.checked);$('sHand').onchange=e=>pref('hand',e.target.checked);$('sBig').onchange=e=>pref('big',e.target.checked);
 $('sBuzz').onchange=e=>{pref('buzz',e.target.checked);if(e.target.checked)navigator.vibrate(120)};
-const tellHelp=on=>post('help',{on,wait:prefs.wait,vary:prefs.vary,ask_all_in:prefs.askAllIn,fun:prefs.fun});
+const tellHelp=on=>post('help',{on,wait:prefs.wait,vary:prefs.vary,ask_all_in:prefs.askAllIn,fun:prefs.fun,careful:prefs.careful});
 $('sHelp').onchange=e=>tellHelp(e.target.checked);
 $('sVary').onchange=e=>{pref('vary',e.target.checked);tellHelp($('sHelp').checked)};
+$('sCare').onchange=e=>{pref('careful',e.target.checked);tellHelp($('sHelp').checked)};
 $('sFun').onchange=e=>{pref('fun',e.target.checked);tellHelp($('sHelp').checked)};
 $('sAsk').onchange=e=>{pref('askAllIn',e.target.checked);tellHelp($('sHelp').checked)};
 $('wait').oninput=waitText;

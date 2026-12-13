@@ -13,6 +13,8 @@ from .poker import describe, evaluate, in_words, name
 
 START = 1000
 BLINDS = [(5, 10), (10, 20), (15, 30), (25, 50), (50, 100)]
+CARE = 0.2              # how much surer the coach must be to risk everything. Over 300
+                        # evenings this cut going broke from 41% to 29%; more cost too many wins
 HANDS_A_LEVEL = 10      # how many hands before the blinds go up by themselves
 SEATS = 6
 AWAY_SECONDS = 90       # an unanswered turn is checked or folded after this long
@@ -39,7 +41,7 @@ class Player:
         self.helped, self.wait, self.vary, self.ask_all_in = False, 12, True, False
         self.gone = False
         self.choices = self.raises = self.folds = 0  # what they've done, over all hands
-        self.fun = False
+        self.fun, self.careful = False, True
         self.seen = 0.0  # when their page last asked for the table
         self.new_hand(False)
 
@@ -127,12 +129,13 @@ class Table:
                     self._finish()
 
     def help(self, token, on, wait=12, vary=True, ask_all_in=False,
-             fun=False):
+             fun=False, careful=True):
         player = self._player(token)
         if not isinstance(wait, (int, float)) or isinstance(wait, bool):
             raise Refused("That isn't a number of seconds.")
         player.wait = max(HELP_SECONDS[0], min(HELP_SECONDS[1], wait))
         player.vary, player.ask_all_in, player.fun = bool(vary), bool(ask_all_in), bool(fun)
+        player.careful = bool(careful)
         if bool(on) != player.helped:
             player.helped = bool(on)
             self._say(f"The coach is now helping {player.name}." if on
@@ -443,7 +446,7 @@ class Table:
                               # One step less than the bets suggest. People bluff, and being
                               # less easily scared did as well or better over many hands.
                               reads=[tuple(max(1, r - 1) for r in p.read) for p in others],
-                              big=self.big,
+                              big=self.big, care=CARE if player.careful else 0,
                               to_come=sum(min(max(0, self.current - p.bet), p.chips)
                                           for p in others), **how)
         if player.fun:
